@@ -1,20 +1,51 @@
 package io.github.toaakash.timeline
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import io.github.toaakash.timeline.ui.HomeScreen
+import io.github.toaakash.timeline.ui.ThemeModeStore
 import io.github.toaakash.timeline.ui.TimelineTheme
+import io.github.toaakash.timeline.ui.isDark
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val themeModeStore = ThemeModeStore(this)
         setContent {
-            TimelineTheme {
-                HomeScreen()
+            var themeMode by remember { mutableStateOf(themeModeStore.load()) }
+            val dark = themeMode.isDark()
+            LaunchedEffect(dark) { matchSystemBars(dark) }
+            TimelineTheme(dark) {
+                HomeScreen(
+                    themeMode = themeMode,
+                    onThemeModeChange = {
+                        themeMode = it
+                        themeModeStore.save(it)
+                    },
+                )
             }
         }
+    }
+
+    /** Keeps the status and navigation bar icons readable when the app overrides the phone's mode. */
+    private fun matchSystemBars(dark: Boolean) = enableEdgeToEdge(
+        statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+        navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+    )
+
+    private companion object {
+        /** Shown behind the navigation buttons on versions that need it. */
+        val LIGHT_SCRIM = Color.argb(0xe6, 0xff, 0xff, 0xff)
+        val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }

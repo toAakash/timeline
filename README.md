@@ -4,7 +4,13 @@ An offline Android app for pinning thoughts, events, phases and milestones to a 
 
 ## Status
 
-Project setup only. The app opens to a start screen with two tabs, Zoomable Timeline and Memories, and a side panel for your timelines. All three are placeholders: cards, storage, zoom, and export and import are not built yet.
+Early build. The app opens to a start screen with two tabs and a side panel:
+
+- **Zoomable Timeline** shows the last three months as a vertical line, with today at the top.
+- **Memories** is a placeholder.
+- **The side panel** has a placeholder for your timelines, and a setting for light mode, dark mode or the same as the phone.
+
+Cards, storage, zoom, and export and import are not built yet.
 
 ## Build and test
 

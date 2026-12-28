@@ -3,6 +3,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
 activityCompose = "1.13.1"
+lifecycle = "2.11.1"
 junit = "4.13.2"
 
 [libraries]
@@ -12,6 +13,7 @@ androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = 
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]
