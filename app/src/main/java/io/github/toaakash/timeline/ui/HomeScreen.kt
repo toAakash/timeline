@@ -99,7 +99,7 @@ fun HomeScreen(
                 }.isSuccess
                 Toast.makeText(
                     context,
-                    context.getString(if (ok) R.string.export_done else R.string.export_failed),
+                    if (ok) R.string.export_done else R.string.export_failed,
                     Toast.LENGTH_SHORT,
                 ).show()
             }
