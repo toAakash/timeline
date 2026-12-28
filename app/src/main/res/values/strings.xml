@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Timeline</string>
+    <string name="tab_zoomable_timeline">Zoomable Timeline</string>
+    <string name="tab_memories">Memories</string>
+    <string name="timeline_placeholder">Your cards will appear here.</string>
+    <string name="memories_placeholder">Cards from this day in earlier years will appear here.</string>
+    <string name="open_side_panel">Open side panel</string>
+    <string name="side_panel_title">Timelines</string>
+    <string name="side_panel_placeholder">Your timelines will be listed here.</string>
+</resources>
