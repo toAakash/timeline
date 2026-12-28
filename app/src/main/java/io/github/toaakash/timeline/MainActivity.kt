@@ -13,7 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.toaakash.timeline.data.ImageStore
+import io.github.toaakash.timeline.ui.BackgroundSettings
+import io.github.toaakash.timeline.ui.BackgroundStore
 import io.github.toaakash.timeline.ui.HomeScreen
+import io.github.toaakash.timeline.ui.TimelineBackground
 import io.github.toaakash.timeline.ui.ThemeModeStore
 import io.github.toaakash.timeline.ui.TimelineTheme
 import io.github.toaakash.timeline.ui.isDark
@@ -23,8 +27,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val themeModeStore = ThemeModeStore(this)
+        val backgroundStore = BackgroundStore(this)
+        val imageStore = ImageStore(this)
         setContent {
             var themeMode by remember { mutableStateOf(themeModeStore.load()) }
+            var backgroundSettings by remember { mutableStateOf(backgroundStore.load()) }
+            fun updateBackground(settings: BackgroundSettings) {
+                backgroundSettings = settings
+                backgroundStore.save(settings)
+            }
             val viewModel: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(applicationContext))
             val timelines by viewModel.timelines.collectAsStateWithLifecycle()
             val selected by viewModel.selected.collectAsStateWithLifecycle()
@@ -42,12 +53,19 @@ class MainActivity : ComponentActivity() {
                         onSelectTimeline = viewModel::selectTimeline,
                         onAddTimeline = { name, start -> viewModel.addTimeline(name, start) },
                         onAddCard = { card -> viewModel.addCard(card) },
+                        onUpdateCard = { card -> viewModel.updateCard(card) },
                         onExport = viewModel::buildBundle,
                         onImport = { file, conflict -> viewModel.applyImport(file, conflict) },
                         themeMode = themeMode,
                         onThemeModeChange = {
                             themeMode = it
                             themeModeStore.save(it)
+                        },
+                        backgroundSettings = backgroundSettings,
+                        onBackgroundSelect = { updateBackground(backgroundSettings.copy(active = it)) },
+                        onBackgroundUploaded = { file ->
+                            backgroundSettings.customFile?.let(imageStore::delete)
+                            updateBackground(BackgroundSettings(TimelineBackground.Custom(file), file))
                         },
                     )
                 }

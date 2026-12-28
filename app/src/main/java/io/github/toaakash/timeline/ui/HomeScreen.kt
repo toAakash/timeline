@@ -37,12 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.toaakash.timeline.R
@@ -65,14 +63,21 @@ fun HomeScreen(
     onSelectTimeline: (String) -> Unit,
     onAddTimeline: (name: String, start: LocalDate) -> Unit,
     onAddCard: (Card) -> Unit,
+    onUpdateCard: (Card) -> Unit,
     onExport: suspend (List<String>?) -> String,
     onImport: (BundleFile, ImportConflict) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    backgroundSettings: BackgroundSettings = BackgroundSettings(),
+    onBackgroundSelect: (TimelineBackground) -> Unit = {},
+    onBackgroundUploaded: (String) -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Start) }
     var showAddTimeline by rememberSaveable { mutableStateOf(false) }
     var addCardOn by rememberSaveable { mutableStateOf<Long?>(null) }
+    var expandedCard by remember { mutableStateOf<Card?>(null) }
+    var editingCardId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showBackgroundDialog by rememberSaveable { mutableStateOf(false) }
     var showExportChooser by rememberSaveable { mutableStateOf(false) }
     var importFile by remember { mutableStateOf<BundleFile?>(null) }
     val today by rememberToday()
@@ -143,6 +148,10 @@ fun HomeScreen(
                     importLauncher.launch(arrayOf("application/json", "*/*"))
                     scope.launch { drawerState.close() }
                 },
+                onEditBackground = {
+                    showBackgroundDialog = true
+                    scope.launch { drawerState.close() }
+                },
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
             )
@@ -202,9 +211,15 @@ fun HomeScreen(
                             cards = cards,
                             today = today,
                             onAddAt = { date -> addCardOn = date.toEpochDay() },
+                            onCardTap = { expandedCard = it },
                             modifier = Modifier.fillMaxSize(),
+                            background = backgroundSettings.active,
                         )
-                        HomeTab.Memories -> MemoriesPlaceholder()
+                        HomeTab.Memories -> MemoriesScreen(
+                            cards = cards,
+                            today = today,
+                            onCardClick = { expandedCard = it },
+                        )
                     }
                 }
             }
@@ -234,6 +249,28 @@ fun HomeScreen(
         )
     }
 
+    cards.firstOrNull { it.id == editingCardId }?.let { card ->
+        AddCardDialog(
+            timelineId = card.timelineId,
+            initialDate = card.anchorDate,
+            existing = card,
+            onDismiss = { editingCardId = null },
+            onConfirm = { updated ->
+                onUpdateCard(updated)
+                editingCardId = null
+            },
+        )
+    }
+
+    if (showBackgroundDialog) {
+        BackgroundDialog(
+            settings = backgroundSettings,
+            onSelect = onBackgroundSelect,
+            onUploaded = onBackgroundUploaded,
+            onDismiss = { showBackgroundDialog = false },
+        )
+    }
+
     if (showExportChooser) {
         ExportChooserDialog(
             currentName = selected.name,
@@ -247,6 +284,21 @@ fun HomeScreen(
                 pendingExportIds = null
                 showExportChooser = false
                 exportLauncher.launch("timeline-all.json")
+            },
+        )
+    }
+
+    expandedCard?.let { card ->
+        CardPopup(
+            card = card,
+            onDismiss = { expandedCard = null },
+            onAddHere = {
+                addCardOn = card.anchorDate.toEpochDay()
+                expandedCard = null
+            },
+            onEdit = {
+                editingCardId = card.id
+                expandedCard = null
             },
         )
     }
@@ -350,22 +402,12 @@ private fun ImportPreviewDialog(
     )
 }
 
-@Composable
-private fun MemoriesPlaceholder() {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = stringResource(R.string.memories_placeholder), textAlign = TextAlign.Center)
-    }
-}
-
 @Preview(name = "Light")
 @Composable
 private fun LightPreview() {
     val india = IndiaTimeline.timeline()
     TimelineTheme(dark = false) {
-        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, { "" }, { _, _ -> }, ThemeMode.Light, {})
+        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, { "" }, { _, _ -> }, ThemeMode.Light, {})
     }
 }
 
@@ -374,6 +416,6 @@ private fun LightPreview() {
 private fun DarkPreview() {
     val india = IndiaTimeline.timeline()
     TimelineTheme(dark = true) {
-        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, { "" }, { _, _ -> }, ThemeMode.Dark, {})
+        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, { "" }, { _, _ -> }, ThemeMode.Dark, {})
     }
 }

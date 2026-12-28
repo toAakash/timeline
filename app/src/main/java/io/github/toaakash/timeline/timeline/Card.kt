@@ -19,7 +19,8 @@ enum class CardType(@param:StringRes val label: Int) {
  * range (F7), where each end can carry its own precision. [importance] runs 1 (small) to 5 (life
  * event), new cards starting at 2 (F11).
  *
- * Gallery images (F5) and reminders (F34) are not modelled yet; they arrive in later phases.
+ * [images] are file names in the app's private image store, in display order: the first one is
+ * the card's preview (F5). Reminders (F34) are not modelled yet.
  */
 data class Card(
     val id: Long = 0L,
@@ -35,8 +36,12 @@ data class Card(
     val emoji: String? = null,
     // Optional clock time for a day-precision card (F8); ignored for coarser precisions.
     val time: LocalTime? = null,
+    val images: List<String> = emptyList(),
     val createdAt: Long = 0L,
 ) {
+    /** The image shown on the card itself, or null if the card has none. */
+    val previewImage: String? get() = images.firstOrNull()
+
     /** Whether this card spans a range of dates rather than sitting on a single period. */
     val isRange: Boolean get() = end != null && end.spanEnd.isAfter(start.spanStart)
 
@@ -47,6 +52,7 @@ data class Card(
         const val MIN_IMPORTANCE = 1
         const val MAX_IMPORTANCE = 5
         const val DEFAULT_IMPORTANCE = 2
+        const val MAX_IMAGES = 10
     }
 }
 

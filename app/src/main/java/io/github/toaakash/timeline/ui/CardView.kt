@@ -1,163 +1,158 @@
 package io.github.toaakash.timeline.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.CardType
+import io.github.toaakash.timeline.timeline.clampImportance
 
-/**
- * A card for one entry, sitting to one side of the axis. Point cards get a tag shape with a
- * sharp corner toward the axis; range cards get a rounded card with a coloured bar down the axis
- * side (F7). The colour theme (F41) and the type and importance (never by colour alone, F42/N14)
- * all show here. Tapping expands it to reveal notes, tags and a button to add a card alongside.
- */
+/** Most important cards are drawn at 60% of the original card size (a 40% reduction). */
+private const val MAX_SCALE = 0.60f
+private const val MIN_SCALE = 0.46f
+private const val THUMB_EDGE_PX = 128
+
+/** How big a card is drawn, from [MIN_SCALE] (importance 1) up to [MAX_SCALE] (importance 5). */
+internal fun cardScale(importance: Int): Float {
+    val level = clampImportance(importance)
+    val fraction = (level - Card.MIN_IMPORTANCE).toFloat() / (Card.MAX_IMPORTANCE - Card.MIN_IMPORTANCE)
+    return MIN_SCALE + (MAX_SCALE - MIN_SCALE) * fraction
+}
+
 @Composable
 fun CardView(
     card: Card,
     onRight: Boolean,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    onAddHere: () -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    // When zoomed out to a title-only size, show just the title until the card is tapped open.
-    val detailed = !compact || expanded
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = card.color.accent()
+    val scale = cardScale(card.importance)
+    val glassColor =
+        if (dark) Color(0xFF1A2538).copy(alpha = 0.72f)
+        else Color.White.copy(alpha = 0.70f)
+    val titleSize = 16f * scale
+    val detailSize = 12f * scale
+
     Surface(
-        onClick = onToggle,
-        shape = cardShape(card.isRange, onRight),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = if (expanded) 3.dp else 1.dp,
+        onClick = onClick,
+        shape = cardShape(card.type, card.isRange, onRight, scale),
+        color = glassColor,
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.30f)),
         modifier = modifier,
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
-            if (card.isRange && !onRight) RangeBar(accent)
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (detailed) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = card.dateText(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TypeChip(stringResource(card.type.label), accent)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    card.emoji?.let { Text(text = it, style = MaterialTheme.typography.titleMedium) }
-                    Text(
-                        text = card.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+            if (card.isRange && !onRight) RangeBar(accent, scale)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = (16 * scale).dp, vertical = (12 * scale).dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((8 * scale).dp),
+            ) {
+                card.previewImage?.let { image ->
+                    val thumbSize = (52 * scale).dp
+                    CardImage(
+                        name = image,
+                        maxEdgePx = THUMB_EDGE_PX,
+                        modifier = Modifier
+                            .size(thumbSize)
+                            .clip(RoundedCornerShape((8 * scale).dp)),
                     )
                 }
-                if (detailed) {
-                    Spacer(Modifier.height(4.dp))
-                    ImportanceDots(card.importance, accent)
-                }
-                AnimatedVisibility(visible = expanded) {
-                    Column {
-                        card.notes?.let { notes ->
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = notes,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy((3 * scale).dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((6 * scale).dp),
+                    ) {
+                        card.emoji?.let {
+                            Text(text = it, fontSize = titleSize.sp, lineHeight = (titleSize * 1.2f).sp)
                         }
-                        if (card.tags.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = card.tags.joinToString("  ") { "#$it" },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                            )
-                        }
-                        TextButton(onClick = onAddHere, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_add),
-                                contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                            Text(stringResource(R.string.add_here))
-                        }
+                        Text(
+                            text = card.title,
+                            fontSize = titleSize.sp,
+                            lineHeight = (titleSize * 1.2f).sp,
+                            fontWeight = titleWeight(card.importance),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!compact) {
+                        Text(
+                            text = card.dateText(),
+                            fontSize = detailSize.sp,
+                            lineHeight = (detailSize * 1.2f).sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        ImportanceDots(card.importance, accent, scale)
                     }
                 }
             }
-            if (card.isRange && onRight) RangeBar(accent)
+            if (card.isRange && onRight) RangeBar(accent, scale)
         }
     }
 }
 
+private fun titleWeight(importance: Int): FontWeight = when (importance) {
+    1 -> FontWeight.Normal
+    2 -> FontWeight.Medium
+    5 -> FontWeight.Bold
+    else -> FontWeight.SemiBold
+}
+
 @Composable
-private fun RangeBar(accent: Color) {
+private fun RangeBar(accent: Color, scale: Float) {
     Box(
         Modifier
-            .width(5.dp)
+            .width((5 * scale).dp)
             .fillMaxHeight()
             .background(accent),
     )
 }
 
-@Composable
-private fun TypeChip(label: String, accent: Color) {
-    Surface(
-        color = accent.copy(alpha = 0.14f),
-        contentColor = accent,
-        shape = RoundedCornerShape(50),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-    }
-}
-
 /** Importance as filled/empty dots, so it never relies on colour alone (N14). */
 @Composable
-private fun ImportanceDots(importance: Int, accent: Color) {
+private fun ImportanceDots(importance: Int, accent: Color, scale: Float) {
     val description = stringResource(R.string.importance_level, importance, Card.MAX_IMPORTANCE)
     Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy((3 * scale).dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
     ) {
@@ -165,7 +160,7 @@ private fun ImportanceDots(importance: Int, accent: Color) {
             val filled = level <= importance
             Box(
                 Modifier
-                    .size(if (filled) 7.dp else 5.dp)
+                    .size(((if (filled) 7 else 5) * scale).dp)
                     .background(
                         color = if (filled) accent else accent.copy(alpha = 0.25f),
                         shape = CircleShape,
@@ -175,8 +170,23 @@ private fun ImportanceDots(importance: Int, accent: Color) {
     }
 }
 
-private fun cardShape(isRange: Boolean, onRight: Boolean) = when {
-    isRange -> RoundedCornerShape(12.dp)
-    onRight -> RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 4.dp)
-    else -> RoundedCornerShape(topStart = 16.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 16.dp)
+private fun cardShape(type: CardType, isRange: Boolean, onRight: Boolean, scale: Float): Shape {
+    fun r(dp: Int) = (dp * scale).dp
+    return when {
+        isRange -> RoundedCornerShape(r(16))
+        else -> when (type) {
+            CardType.Thought -> RoundedCornerShape(r(22))
+            CardType.Event -> if (onRight) {
+                RoundedCornerShape(topStart = r(4), topEnd = r(18), bottomEnd = r(18), bottomStart = r(4))
+            } else {
+                RoundedCornerShape(topStart = r(18), topEnd = r(4), bottomEnd = r(4), bottomStart = r(18))
+            }
+            CardType.Phase -> RoundedCornerShape(r(8))
+            CardType.Milestone -> if (onRight) {
+                CutCornerShape(topStart = 0.dp, topEnd = r(14), bottomEnd = 0.dp, bottomStart = r(14))
+            } else {
+                CutCornerShape(topStart = r(14), topEnd = 0.dp, bottomEnd = r(14), bottomStart = 0.dp)
+            }
+        }
+    }
 }

@@ -1,5 +1,6 @@
 package io.github.toaakash.timeline.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -46,5 +47,6 @@ data class CardEntity(
     val tags: String,
     val emoji: String?,
     val timeMinuteOfDay: Int?,
+    @ColumnInfo(defaultValue = "''") val images: String = "",
     val createdAt: Long,
 )

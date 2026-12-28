@@ -47,6 +47,7 @@ fun SidePanel(
     onAddTimeline: () -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onEditBackground: () -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
 ) {
@@ -79,6 +80,7 @@ fun SidePanel(
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 24.dp))
             Column(Modifier.slideIn(isOpen, order = 1)) {
                 Heading(stringResource(R.string.appearance))
+                ActionRow(R.drawable.ic_image, stringResource(R.string.timeline_background), onEditBackground)
                 Column(Modifier.selectableGroup()) {
                     ThemeMode.entries.forEach { mode ->
                         ThemeModeRow(

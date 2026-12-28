@@ -4,7 +4,34 @@
     <string name="tab_zoomable_timeline">Timeline</string>
     <string name="tab_memories">Memories</string>
     <string name="today">Today</string>
-    <string name="memories_placeholder">Cards from this day in earlier years will appear here.</string>
+    <string name="memories_empty">Add some cards and your memories will show up here.</string>
+    <string name="memories_now">Happening now</string>
+    <string name="memories_upcoming">Coming up</string>
+    <string name="memories_recent">Recently</string>
+    <string name="memories_random">From your past</string>
+    <string name="memories_shuffle">Shuffle</string>
+    <string name="memories_nothing_upcoming">Nothing coming up yet.</string>
+    <string name="memories_nothing_recent">Nothing recent.</string>
+    <string name="memory_ongoing">Ongoing</string>
+    <string name="relative_today">Today</string>
+    <string name="relative_past">%1$s ago</string>
+    <string name="relative_future">in %1$s</string>
+    <plurals name="relative_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="one">%d week</item>
+        <item quantity="other">%d weeks</item>
+    </plurals>
+    <plurals name="relative_months">
+        <item quantity="one">%d month</item>
+        <item quantity="other">%d months</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="one">%d year</item>
+        <item quantity="other">%d years</item>
+    </plurals>
     <string name="open_side_panel">Open side panel</string>
     <string name="side_panel_title">Timelines</string>
     <string name="add_timeline">Add timeline</string>
@@ -62,10 +89,23 @@
     <string name="card_tags">Tags (comma separated)</string>
     <string name="card_notes">Notes</string>
 
+    <!-- Editing a card and its photos (F5) -->
+    <string name="edit_card_title">Edit card</string>
+    <string name="edit">Edit</string>
+    <string name="save">Save</string>
+    <string name="card_photos">Photos (%1$d/%2$d)</string>
+    <string name="card_photos_hint">The first photo is shown on the card. Tap the star on another photo to use it instead.</string>
+    <string name="add_photos">Add photos</string>
+    <string name="set_preview">Use as preview photo</string>
+    <string name="preview_photo">Preview photo</string>
+    <string name="remove_photo">Remove photo</string>
+    <string name="photo_failed">Could not add that photo</string>
+    <string name="card_photo">Photo %1$d of %2$d</string>
+
     <!-- Zoom controls (F12, F17, N12) -->
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
-    <string name="go_to_today">Go to today</string>
+    <string name="now">Now</string>
 
     <!-- Export and import (F22–F27, N7) -->
     <string name="backup">Backup</string>
@@ -83,6 +123,26 @@
     <string name="import_replace">Replace</string>
     <string name="import_done">Imported</string>
     <string name="import_failed">That file isn\'t a valid Timeline bundle</string>
+
+    <!-- Timeline background -->
+    <string name="timeline_background">Timeline background</string>
+    <string name="bg_default">Default</string>
+    <string name="bg_photo_1">Photo 1</string>
+    <string name="bg_photo_2">Photo 2</string>
+    <string name="bg_photo_3">Photo 3</string>
+    <string name="bg_photo_4">Photo 4</string>
+    <string name="bg_photo_5">Photo 5</string>
+    <string name="bg_sunset">Sunset</string>
+    <string name="bg_night">Night</string>
+    <string name="bg_forest">Forest</string>
+    <string name="bg_ocean">Ocean</string>
+    <string name="bg_custom">My photo</string>
+    <string name="bg_upload">Upload</string>
+    <string name="bg_failed">Could not use that photo</string>
+    <string name="done">Done</string>
+    <string name="crop_title">Crop background</string>
+    <string name="crop_hint">Drag and pinch to frame the part you want</string>
+    <string name="crop_use">Use as background</string>
 
     <!-- Appearance -->
     <string name="appearance">Appearance</string>

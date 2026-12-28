@@ -31,6 +31,7 @@ internal fun CardEntity.toDomain(): Card = Card(
     tags = if (tags.isEmpty()) emptyList() else tags.split(TAG_SEPARATOR),
     emoji = emoji,
     time = timeMinuteOfDay?.let { LocalTime.of(it / 60, it % 60) },
+    images = if (images.isEmpty()) emptyList() else images.split(TAG_SEPARATOR),
     createdAt = createdAt,
 )
 
@@ -49,6 +50,7 @@ internal fun Card.toEntity(): CardEntity = CardEntity(
     tags = tags.joinToString(TAG_SEPARATOR),
     emoji = emoji,
     timeMinuteOfDay = time?.let { it.hour * 60 + it.minute },
+    images = images.joinToString(TAG_SEPARATOR),
     createdAt = createdAt,
 )
 
