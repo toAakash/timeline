@@ -1,12 +1,13 @@
 package io.github.toaakash.timeline.ui
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import io.github.toaakash.timeline.R
 
-/** The tabs on the start screen, in display order (F40). */
-enum class HomeTab(@param:StringRes val title: Int) {
-    ZoomableTimeline(R.string.tab_zoomable_timeline),
-    Memories(R.string.tab_memories),
+/** The destinations on the start screen's bottom navigation bar, in display order (F40). */
+enum class HomeTab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
+    ZoomableTimeline(R.string.tab_zoomable_timeline, R.drawable.ic_timeline),
+    Memories(R.string.tab_memories, R.drawable.ic_memories),
     ;
 
     companion object {

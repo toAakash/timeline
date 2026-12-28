@@ -1,7 +1,9 @@
 package io.github.toaakash.timeline.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.RadioButton
@@ -24,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -31,11 +35,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.toaakash.timeline.R
+import io.github.toaakash.timeline.timeline.Timeline
 
-/** A placeholder for the list of timelines (F39), and the light and dark mode setting. */
+/** The list of timelines the user can switch to (F39), with the light and dark mode setting. */
 @Composable
 fun SidePanel(
     drawerState: DrawerState,
+    timelines: List<Timeline>,
+    selectedId: String,
+    onSelectTimeline: (String) -> Unit,
+    onAddTimeline: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
 ) {
@@ -48,10 +59,22 @@ fun SidePanel(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Column(Modifier.slideIn(isOpen, order = 0)) {
                 Heading(stringResource(R.string.side_panel_title))
-                Text(
-                    text = stringResource(R.string.side_panel_placeholder),
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
+                Column(Modifier.selectableGroup()) {
+                    timelines.forEach { timeline ->
+                        TimelineRow(
+                            timeline = timeline,
+                            selected = timeline.id == selectedId,
+                            onClick = { onSelectTimeline(timeline.id) },
+                        )
+                    }
+                }
+                AddTimelineRow(onClick = onAddTimeline)
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 24.dp))
+            Column(Modifier.slideIn(isOpen, order = 1)) {
+                Heading(stringResource(R.string.backup))
+                ActionRow(R.drawable.ic_export, stringResource(R.string.export), onExport)
+                ActionRow(R.drawable.ic_import, stringResource(R.string.import_bundle), onImport)
             }
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 24.dp))
             Column(Modifier.slideIn(isOpen, order = 1)) {
@@ -79,6 +102,75 @@ private fun Heading(text: String) {
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .semantics { heading() },
     )
+}
+
+@Composable
+private fun TimelineRow(timeline: Timeline, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(text = timeline.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = timeline.start.formatted("dMMMyyyy"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddTimelineRow(onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_add),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(R.string.add_timeline),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun ActionRow(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 16.dp),
+        )
+    }
 }
 
 @Composable

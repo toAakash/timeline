@@ -1,14 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Timeline</string>
-    <string name="tab_zoomable_timeline">Zoomable Timeline</string>
+    <string name="tab_zoomable_timeline">Timeline</string>
     <string name="tab_memories">Memories</string>
     <string name="today">Today</string>
-    <string name="three_months_ago">3 months ago</string>
     <string name="memories_placeholder">Cards from this day in earlier years will appear here.</string>
     <string name="open_side_panel">Open side panel</string>
     <string name="side_panel_title">Timelines</string>
-    <string name="side_panel_placeholder">Your timelines will be listed here.</string>
+    <string name="add_timeline">Add timeline</string>
+    <string name="add_timeline_title">New timeline</string>
+    <string name="timeline_name">Name</string>
+    <string name="timeline_start_date">Birth or start date</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="add">Add</string>
+
+    <!-- Card types (F2) -->
+    <string name="type_thought">Thought</string>
+    <string name="type_event">Event</string>
+    <string name="type_phase">Phase</string>
+    <string name="type_milestone">Milestone</string>
+
+    <!-- Importance 1..5 (F11) -->
+    <string name="importance_1">Minor</string>
+    <string name="importance_2">Normal</string>
+    <string name="importance_3">Notable</string>
+    <string name="importance_4">Major</string>
+    <string name="importance_5">Life event</string>
+    <string name="importance_level">Importance %1$d of %2$d</string>
+
+    <!-- Date precision (F6) -->
+    <string name="precision_day">Day</string>
+    <string name="precision_week">Week</string>
+    <string name="precision_month">Month</string>
+    <string name="precision_year">Year</string>
+    <string name="week_of">Week of %1$s</string>
+
+    <!-- Card colour themes (F41) -->
+    <string name="color_default">Default</string>
+    <string name="color_red">Red</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_green">Green</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_pink">Pink</string>
+
+    <!-- Add card dialog -->
+    <string name="add_card">Add card</string>
+    <string name="add_card_title">New card</string>
+    <string name="add_here">Add here</string>
+    <string name="card_title">Title</string>
+    <string name="card_type">Type</string>
+    <string name="card_importance">Importance</string>
+    <string name="card_color">Colour</string>
+    <string name="card_date">Date</string>
+    <string name="card_spans_range">Spans a range of dates</string>
+    <string name="card_end_date">End date</string>
+    <string name="card_emoji">Emoji</string>
+    <string name="card_tags">Tags (comma separated)</string>
+    <string name="card_notes">Notes</string>
+
+    <!-- Zoom controls (F12, F17, N12) -->
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="go_to_today">Go to today</string>
+
+    <!-- Export and import (F22–F27, N7) -->
+    <string name="backup">Backup</string>
+    <string name="export">Export…</string>
+    <string name="import_bundle">Import…</string>
+    <string name="export_warning">The exported file is not encrypted. Anyone who has it can read everything in it.</string>
+    <string name="export_this">This timeline (%1$s)</string>
+    <string name="export_all">All timelines</string>
+    <string name="export_done">Exported</string>
+    <string name="export_failed">Could not write the file</string>
+    <string name="import_preview_title">Import this bundle?</string>
+    <string name="import_card_count">%1$d cards</string>
+    <string name="import_conflict">A timeline with the same id already exists.</string>
+    <string name="import_keep_both">Keep both</string>
+    <string name="import_replace">Replace</string>
+    <string name="import_done">Imported</string>
+    <string name="import_failed">That file isn\'t a valid Timeline bundle</string>
+
+    <!-- Appearance -->
     <string name="appearance">Appearance</string>
     <string name="theme_system">Same as phone</string>
     <string name="theme_light">Light</string>

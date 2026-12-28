@@ -11,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.toaakash.timeline.ui.HomeScreen
 import io.github.toaakash.timeline.ui.ThemeModeStore
 import io.github.toaakash.timeline.ui.TimelineTheme
@@ -23,16 +25,32 @@ class MainActivity : ComponentActivity() {
         val themeModeStore = ThemeModeStore(this)
         setContent {
             var themeMode by remember { mutableStateOf(themeModeStore.load()) }
+            val viewModel: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(applicationContext))
+            val timelines by viewModel.timelines.collectAsStateWithLifecycle()
+            val selected by viewModel.selected.collectAsStateWithLifecycle()
+            val cards by viewModel.cards.collectAsStateWithLifecycle()
+
             val dark = themeMode.isDark()
             LaunchedEffect(dark) { matchSystemBars(dark) }
             TimelineTheme(dark) {
-                HomeScreen(
-                    themeMode = themeMode,
-                    onThemeModeChange = {
-                        themeMode = it
-                        themeModeStore.save(it)
-                    },
-                )
+                val current = selected
+                if (current != null) {
+                    HomeScreen(
+                        timelines = timelines,
+                        selected = current,
+                        cards = cards,
+                        onSelectTimeline = viewModel::selectTimeline,
+                        onAddTimeline = { name, start -> viewModel.addTimeline(name, start) },
+                        onAddCard = { card -> viewModel.addCard(card) },
+                        onExport = viewModel::buildBundle,
+                        onImport = { file, conflict -> viewModel.applyImport(file, conflict) },
+                        themeMode = themeMode,
+                        onThemeModeChange = {
+                            themeMode = it
+                            themeModeStore.save(it)
+                        },
+                    )
+                }
             }
         }
     }
