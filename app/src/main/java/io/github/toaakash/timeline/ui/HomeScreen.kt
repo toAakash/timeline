@@ -227,7 +227,17 @@ fun HomeScreen(
             weatherAt(view.centerEpochDay, view.zoomView, ownHomes, cards, expandedCard, seasonMonth)
         }
     }
-    val motion = rememberWeatherMotion(if (onTimeline) weather.levels else WeatherLevels.None, movingWeather)
+    val weatherStore = remember(context) { MovingWeatherStore(context) }
+    var weatherAnyway by remember { mutableStateOf(weatherStore.loadAnyway()) }
+    fun playWeatherAnyway() {
+        weatherAnyway = true
+        weatherStore.saveAnyway(true)
+    }
+    val motion = rememberWeatherMotion(
+        target = if (onTimeline) weather.levels else WeatherLevels.None,
+        enabled = movingWeather,
+        anyway = weatherAnyway,
+    )
     val cycling = view.zoomView == ZoomView.MultiYear && motion.running && ownHomes.isNotEmpty()
     LaunchedEffect(cycling, view) {
         // Many seasons share the screen in the multi-year view, so step through them (F66).
@@ -306,7 +316,11 @@ fun HomeScreen(
                     scope.launch { drawerState.close() }
                 },
                 movingWeather = movingWeather,
-                onMovingWeatherChange = onMovingWeatherChange,
+                onMovingWeatherChange = {
+                    // Turning it on by hand also means playing it when the phone's animations are off.
+                    if (it) playWeatherAnyway()
+                    onMovingWeatherChange(it)
+                },
                 onCompare = {
                     pickingCompare = true
                     scope.launch { drawerState.close() }
@@ -355,15 +369,6 @@ fun HomeScreen(
                                     }
                                 }
                                 PhotoButton(background, onClick = { showBackground = true })
-                                NowButton(
-                                    onClick = {
-                                        view.glideTo(
-                                            center = today.toEpochDay().toDouble(),
-                                            scale = TimelineScale.pixelsPerDay(ZoomView.Month, density),
-                                        )
-                                    },
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                )
                             }
                         },
                     )
@@ -404,10 +409,15 @@ fun HomeScreen(
                             HomeTab.ZoomableTimeline -> Column {
                                 HomeWeatherBar(
                                     weather = weather,
+                                    date = view.centerDate,
+                                    view = view.zoomView,
                                     onOpenHomes = { showHomes = true },
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 )
                                 val barPadding = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                if (motion.heldByPhone && ownHomes.isNotEmpty()) {
+                                    WeatherHeldBar(::playWeatherAnyway, { onMovingWeatherChange(false) }, barPadding)
+                                }
                                 if (compared != null) {
                                     CompareBar(
                                         left = selected.name,
@@ -427,21 +437,33 @@ fun HomeScreen(
                                         modifier = barPadding,
                                     )
                                 }
-                                TimelineCanvas(
-                                    timeline = selected,
-                                    cards = shownCards,
-                                    showAll = !filter.isEmpty,
-                                    otherCards = comparedCards,
-                                    today = today,
-                                    onAddAt = { date -> addCardOn = date.toEpochDay() },
-                                    onCardTap = { card, from ->
-                                        expandedFrom = from
-                                        expandedCardId = card.id
-                                    },
-                                    state = view,
-                                    motion = motion,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                                Box(Modifier.fillMaxSize()) {
+                                    TimelineCanvas(
+                                        timeline = selected,
+                                        cards = shownCards,
+                                        showAll = !filter.isEmpty,
+                                        otherCards = comparedCards,
+                                        today = today,
+                                        onAddAt = { date -> addCardOn = date.toEpochDay() },
+                                        onCardTap = { card, from ->
+                                            expandedFrom = from
+                                            expandedCardId = card.id
+                                        },
+                                        state = view,
+                                        motion = motion,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    // Floats just above the zoom bar, within reach of a thumb (F129).
+                                    NowButton(
+                                        onClick = {
+                                            view.glideTo(
+                                                center = today.toEpochDay().toDouble(),
+                                                scale = TimelineScale.pixelsPerDay(ZoomView.Month, density),
+                                            )
+                                        },
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp),
+                                    )
+                                }
                             }
                             HomeTab.Memories -> MemoriesScreen(
                                 cards = cards,

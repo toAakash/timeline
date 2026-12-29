@@ -22,6 +22,9 @@ object IndiaTimeline {
 
     fun timeline(): Timeline = Timeline(id = ID, name = "India", start = INDEPENDENCE, position = 0)
 
+    /** The place its weather comes from. */
+    fun home(): Home = Home(timelineId = ID, country = "IN", start = INDEPENDENCE)
+
     /** The built-in cards, all belonging to the [ID] timeline. */
     fun cards(): List<Card> = SEEDS
 

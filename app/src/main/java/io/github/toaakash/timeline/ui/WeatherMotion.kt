@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -30,6 +31,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.toaakash.timeline.timeline.WeatherLevels
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /**
@@ -53,6 +55,10 @@ class WeatherMotion {
         levels = levels.towards(target, ease)
         seconds += dt
     }
+
+    /** Whether the weather stands still only because the phone's animations are off (N18). */
+    var heldByPhone by mutableStateOf(false)
+        internal set
 
     internal fun stop() {
         running = false
@@ -84,13 +90,18 @@ internal fun WeatherLevels.towards(target: WeatherLevels, amount: Float): Weathe
 }
 
 /**
- * Runs the weather towards [target]. It stops while the app is not in front, in battery saver, when
- * the phone's animations are off, and when the user turned moving weather off (N17–N19).
+ * Runs the weather towards [target]. It stops while the app is not in front and when the user turned
+ * moving weather off. It also stops when the phone's animations are off, unless the user chose to play it
+ * [anyway]. Battery saver only makes it draw fewer frames (N17–N19).
  */
 @Composable
-fun rememberWeatherMotion(target: WeatherLevels, enabled: Boolean): WeatherMotion {
+fun rememberWeatherMotion(target: WeatherLevels, enabled: Boolean, anyway: Boolean = false): WeatherMotion {
     val motion = remember { WeatherMotion() }
-    val allowed = enabled && !rememberAnimationsOff() && !rememberBatterySaver()
+    val animationsOff = rememberAnimationsOff()
+    val held = animationsOff && !anyway
+    val allowed = enabled && !held
+    val saving by rememberUpdatedState(rememberBatterySaver())
+    SideEffect { motion.heldByPhone = enabled && held }
     val latest by rememberUpdatedState(target)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(allowed, lifecycle) {
@@ -111,11 +122,15 @@ fun rememberWeatherMotion(target: WeatherLevels, enabled: Boolean): WeatherMotio
                     motion.step(if (last == 0L) 0f else (now - last) / 1e9f, latest)
                     last = now
                 }
+                if (saving) delay(SAVER_PAUSE_MILLIS)
             }
         }
     }
     return motion
 }
+
+/** Time off between frames in battery saver, for about 30 frames a second. */
+private const val SAVER_PAUSE_MILLIS = 20L
 
 /** Whether the phone's "remove animations" setting is on (N18). */
 @Composable
@@ -167,7 +182,13 @@ class MovingWeatherStore(context: Context) {
 
     fun save(on: Boolean) = preferences.edit { putBoolean(KEY, on) }
 
+    /** Whether weather plays even when the phone's animations are off. */
+    fun loadAnyway(): Boolean = preferences.getBoolean(ANYWAY, false)
+
+    fun saveAnyway(on: Boolean) = preferences.edit { putBoolean(ANYWAY, on) }
+
     private companion object {
         const val KEY = "moving_weather"
+        const val ANYWAY = "moving_weather_anyway"
     }
 }

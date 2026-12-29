@@ -77,12 +77,12 @@ private class WeatherPainter {
         val u = density
         if (levels.sun > 0.02f) sun(t, levels.sun, light, u)
         if (levels.clouds > 0.02f) clouds(t, levels, u)
-        if (levels.fog > 0.02f) fog(t, levels, u)
+        if (levels.fog > 0.02f) fog(t, levels, light, u)
         if (levels.dust > 0.02f) dust(t, levels, light, u)
         if (levels.rain > 0.02f) rain(t, levels, light, u)
-        if (levels.snow > 0.02f) snow(t, levels, u)
-        if (levels.petals > 0.02f) flakes(t, levels.petals, levels.wind, 46, 0, petalColors, 5.5f * u, 5f * u, 1f, u)
-        if (levels.leaves > 0.02f) flakes(t, levels.leaves, levels.wind, 40, 50, leafColors, 7f * u, 7.5f * u, 1.35f, u)
+        if (levels.snow > 0.02f) snow(t, levels, light, u)
+        if (levels.petals > 0.02f) flakes(t, levels.petals, levels.wind, 60, 0, petalColors, 7f * u, 6.5f * u, 1f, u)
+        if (levels.leaves > 0.02f) flakes(t, levels.leaves, levels.wind, 46, 50, leafColors, 8.5f * u, 9f * u, 1.35f, u)
         if (levels.wind > 0.1f) wind(t, levels.wind, light, u)
         if (levels.lightning > 0.1f) lightning(t, levels.lightning, u)
     }
@@ -107,7 +107,7 @@ private class WeatherPainter {
                 path.lineTo(origin.x + cos(angle - spread) * reach, origin.y + sin(angle - spread) * reach)
                 path.lineTo(origin.x + cos(angle + spread) * reach, origin.y + sin(angle + spread) * reach)
                 path.close()
-                drawPath(path, brush, alpha = (0.10f * strength).coerceIn(0f, 1f))
+                drawPath(path, brush, alpha = ((if (light) 0.17f else 0.13f) * strength).coerceIn(0f, 1f))
             }
         }
         for (i in 0 until 34) {
@@ -117,7 +117,7 @@ private class WeatherPainter {
             val glint = sin(t * (0.8f + p.d) + i)
             drawCircle(
                 sunColor,
-                radius = (0.9f + p.d * 1.7f) * u,
+                radius = (1.2f + p.d * 2.2f) * u,
                 center = Offset(x, y),
                 alpha = min(1f, level) * (0.25f + 0.6f * glint * glint),
             )
@@ -134,12 +134,14 @@ private class WeatherPainter {
         }
     }
 
-    private fun DrawScope.fog(t: Float, levels: WeatherLevels, u: Float) {
-        val lap = size.width * 2.3f
-        for (i in 0 until 7) {
+    private fun DrawScope.fog(t: Float, levels: WeatherLevels, light: Boolean, u: Float) {
+        val lap = size.width + 460 * u
+        val strength = min(1f, levels.fog) * if (light) 0.62f else 0.4f
+        for (i in 0 until FOG_BANKS) {
             val p = particles[i + 60]
-            val x = (p.a * lap + t * (8 + p.b * 10) * (1 + levels.wind) * u).mod(lap) - 440 * u
-            puff(x, size.height * (0.24f + i * 0.08f), 460 * u, 190 * u, min(1f, levels.fog) * 0.42f)
+            // Spread evenly along the way, so that some fog is always in view.
+            val x = ((i * 0.38f + p.a * 0.2f) * lap + t * (14 + p.b * 16) * (1 + levels.wind) * u).mod(lap) - 450 * u
+            puff(x, size.height * (0.12f + i * 0.08f), 460 * u, 190 * u, strength)
         }
     }
 
@@ -151,13 +153,13 @@ private class WeatherPainter {
     )
 
     private fun DrawScope.dust(t: Float, levels: WeatherLevels, light: Boolean, u: Float) {
-        val color = if (light) Color(0xFF965C24) else Color(0xFFECC892)
+        val color = if (light) Color(0xFF8A4F18) else Color(0xFFECC892)
         val lap = size.width + 60 * u
         for (i in 0 until (60 * min(1f, levels.dust + 0.3f)).toInt()) {
             val p = particles[i]
             val x = (p.a * lap + t * (18 + p.c * 40) * (1 + levels.wind * 5) * u).mod(lap) - 30 * u
             val y = p.b * size.height + sin(t * 0.9f + i) * 14 * u
-            drawCircle(color, (0.8f + p.d * 1.6f) * u, Offset(x, y), alpha = (0.3f + p.d * 0.4f) * min(1f, levels.dust))
+            drawCircle(color, (1.2f + p.d * 2f) * u, Offset(x, y), alpha = (0.4f + p.d * 0.4f) * min(1f, levels.dust))
         }
     }
 
@@ -174,20 +176,23 @@ private class WeatherPainter {
                 color,
                 Offset(x, y),
                 Offset(x - length * slant, y + length),
-                strokeWidth = (0.9f + p.c * 0.8f) * u,
-                alpha = (0.22f + p.d * 0.4f) * min(1f, levels.rain + 0.2f),
+                strokeWidth = (1.3f + p.c * 1.1f) * u,
+                alpha = (0.38f + p.d * 0.42f) * min(1f, levels.rain + 0.2f),
             )
         }
     }
 
-    private fun DrawScope.snow(t: Float, levels: WeatherLevels, u: Float) {
+    private fun DrawScope.snow(t: Float, levels: WeatherLevels, light: Boolean, u: Float) {
         val lapX = size.width + 40 * u
         val lapY = size.height + 40 * u
         for (i in 0 until (130 * min(1f, levels.snow)).toInt()) {
             val p = particles[i]
             val y = (p.b * lapY + t * (26 + p.c * 48) * u).mod(lapY) - 20 * u
             val x = (p.a * lapX + (sin(t * (0.5f + p.d) + i) * 22 + t * levels.wind * 60) * u).mod(lapX) - 20 * u
-            drawCircle(Color.White, (1 + p.c * 2.6f) * u, Offset(x, y), alpha = 0.55f + p.d * 0.45f)
+            val radius = (1.4f + p.c * 2.8f) * u
+            // White on a bright photo needs a cool rim to be seen.
+            if (light) drawCircle(Color(0xFF5E86AD), radius + 0.9f * u, Offset(x, y), alpha = 0.35f)
+            drawCircle(Color.White, radius, Offset(x, y), alpha = 0.65f + p.d * 0.35f)
         }
     }
 
@@ -227,7 +232,7 @@ private class WeatherPainter {
 
     private fun DrawScope.wind(t: Float, level: Float, light: Boolean, u: Float) {
         val color = if (light) Color(0xFF284668) else Color.White
-        val stroke = Stroke(1.6f * u, cap = StrokeCap.Round)
+        val stroke = Stroke(2f * u, cap = StrokeCap.Round)
         val lap = size.width + 410 * u
         for (i in 0 until 12) {
             val p = particles[i + 90]
@@ -241,7 +246,7 @@ private class WeatherPainter {
                 val r = 8 * u
                 path.arcTo(Rect(x + w - r, y - 2 * u - 2 * r, x + w + r, y - 2 * u), 90f, -220f, false)
             }
-            drawPath(path, color, alpha = 0.42f * min(1f, level), style = stroke)
+            drawPath(path, color, alpha = 0.6f * min(1f, level + 0.2f), style = stroke)
         }
     }
 
@@ -284,6 +289,7 @@ private fun softCloud(): ImageBitmap {
     return bitmap
 }
 
+private const val FOG_BANKS = 10
 private const val CLOUD_WIDTH = 220
 private const val CLOUD_HEIGHT = 120
 

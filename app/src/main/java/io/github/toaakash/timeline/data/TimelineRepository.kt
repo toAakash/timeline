@@ -392,7 +392,7 @@ class TimelineRepository(
      * @return the ids and uids to remember as added.
      */
     suspend fun addBuiltIns(added: Set<String>, builtIn: List<BuiltInTimeline> = CricketTimelines.all()): Set<String> {
-        val all = added + builtIn.flatMap { entry -> entry.laterCards.map { it.uid } + entry.timeline.id + entry.homesKey + entry.detailsKey }
+        val all = added + builtIn.flatMap { entry -> entry.laterCards.map { it.uid } + entry.timeline.id + entry.homesKey + entry.detailsKey } + INDIA_HOME
         if (all.size == added.size) return added
         val timelinesHere = dao.allTimelines().map { it.id }.toSet()
         val allHere = dao.everyCardOnce().map { it.toDomain() }
@@ -404,7 +404,11 @@ class TimelineRepository(
             .filter { it.uid !in added && it.uid !in cardsHere }
         // Homes that the user set up are left as they are.
         val homes = builtIn.filter { it.timeline.id in open && it.homesKey !in added }
-            .filter { dao.homesOnce(it.timeline.id).isEmpty() }.flatMap { it.homes }
+            .filter { dao.homesOnce(it.timeline.id).isEmpty() }.flatMap { it.homes }.toMutableList()
+        // Without a home the India timeline has no weather at all.
+        if (INDIA_HOME !in added && IndiaTimeline.ID in timelinesHere && dao.homesOnce(IndiaTimeline.ID).isEmpty()) {
+            homes += IndiaTimeline.home()
+        }
         val detailed = builtIn.filter { it.timeline.id in timelinesHere && it.detailsKey !in added }
             .flatMap { entry -> withDetails(entry, allHere.filter { it.timelineId == entry.timeline.id }) }
         dao.importAll(
@@ -440,4 +444,8 @@ class TimelineRepository(
 
     /** Goes up when built-in cards get more details, so that phones which have them catch up. */
     private val BuiltInTimeline.detailsKey get() = "${timeline.id}/details-1"
+
+    private companion object {
+        const val INDIA_HOME = "india/homes"
+    }
 }

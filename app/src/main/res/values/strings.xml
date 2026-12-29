@@ -201,7 +201,9 @@
 
     <!-- Moving weather (N19) -->
     <string name="moving_weather">Moving weather</string>
-    <string name="moving_weather_hint">Rain, snow, wind and more over your photo. Pauses in battery saver.</string>
+    <string name="moving_weather_hint">Rain, snow, wind and more over your photo.</string>
+    <string name="weather_held">Weather is still because this phone\'s animations are off. Tap to play it.</string>
+    <string name="weather_held_off">Keep weather off</string>
 
     <!-- Zoom bar -->
     <string name="zoom_level">Zoom level</string>

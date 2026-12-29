@@ -44,16 +44,45 @@ import io.github.toaakash.timeline.timeline.Person
 import io.github.toaakash.timeline.timeline.TimelineBackground
 import io.github.toaakash.timeline.timeline.WeatherNow
 import io.github.toaakash.timeline.timeline.ZoomView
+import io.github.toaakash.timeline.timeline.periodAnchor
+import io.github.toaakash.timeline.timeline.periodEnd
+import java.time.LocalDate
+
+/** The stretch of time that [view] has [date] in: a day, a week, a month, a year or ten years (F128). */
+@Composable
+private fun periodText(date: LocalDate, view: ZoomView): String {
+    val start = periodAnchor(date, view)
+    val end = periodEnd(date, view)
+    return when (view) {
+        ZoomView.Day -> start.formatted("dMMMyyyy")
+        ZoomView.Week -> "${start.formatted("dMMM")} – ${end.formatted("dMMMyyyy")}"
+        ZoomView.Month -> start.formatted("MMMyyyy")
+        ZoomView.Year -> start.formatted("yyyy")
+        ZoomView.MultiYear -> "${start.formatted("yyyy")} – ${end.formatted("yyyy")}"
+    }
+}
 
 /**
- * The home and weather for the date on screen, such as "Germany, Winter, snow" (F61). It is also how
- * a screen reader learns about the weather, because the effects themselves are silent (N22).
+ * The home, the period in the middle of the screen and its weather, such as "Germany, Dec 2026" over
+ * "Winter, snow" (F61, F128). It is also how a screen reader learns about the weather, because the effects
+ * themselves are silent (N22). A year or more has many seasons, so there it names the month too.
  */
 @Composable
-fun HomeWeatherBar(weather: WeatherNow, onOpenHomes: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeWeatherBar(
+    weather: WeatherNow,
+    date: LocalDate,
+    view: ZoomView,
+    onOpenHomes: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val home = weather.country?.let { countryName(it) }
     val label = weather.cardWeather?.let { stringResource(R.string.weather_from_card, stringResource(it.label)) }
-        ?: weather.season?.let { stringResource(it.label) }
+        ?: weather.season?.let { season ->
+            val month = weather.month?.takeIf { view == ZoomView.Year || view == ZoomView.MultiYear }
+            val name = stringResource(season.label)
+            if (month == null) name else "${date.withDayOfMonth(1).withMonth(month).formatted("MMM")}: $name"
+        }
+    val period = periodText(date, view)
     val icon = weather.cardWeather?.icon ?: weather.season?.icon
     GlassPill(modifier) {
         Row(
@@ -64,14 +93,18 @@ fun HomeWeatherBar(weather: WeatherNow, onOpenHomes: () -> Unit, modifier: Modif
                 .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Icon(painterResource(R.drawable.ic_home), contentDescription = null, modifier = Modifier.size(20.dp))
-            home?.let { Text(it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
-            Text(
-                text = label ?: if (home == null) stringResource(R.string.set_home) else "",
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = if (home == null) period else "$home  ·  $period",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                (label ?: if (home == null) stringResource(R.string.set_home) else null)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             icon?.let {
                 Icon(
                     painter = painterResource(it),
@@ -203,6 +236,19 @@ fun NowButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             Text(stringResource(R.string.now), style = MaterialTheme.typography.labelLarge)
         }
     }
+}
+
+/** Says why the weather stands still, and plays it with one tap (N18). */
+@Composable
+internal fun WeatherHeldBar(onPlay: () -> Unit, onTurnOff: () -> Unit, modifier: Modifier = Modifier) {
+    StatusBar(
+        icon = R.drawable.ic_weather_wind,
+        text = stringResource(R.string.weather_held),
+        onClick = onPlay,
+        close = stringResource(R.string.weather_held_off),
+        onClose = onTurnOff,
+        modifier = modifier,
+    )
 }
 
 /** Says that a filter is on, what it shows and how much, with a way to change it or turn it off (F92). */

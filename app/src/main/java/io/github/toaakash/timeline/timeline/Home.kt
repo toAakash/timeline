@@ -24,6 +24,8 @@ data class WeatherNow(
     val country: String? = null,
     val season: Season? = null,
     val cardWeather: CardWeather? = null,
+    /** The month that [season] is for. */
+    val month: Int? = null,
 ) {
     val levels: WeatherLevels get() = cardWeather?.levels ?: season?.levels ?: WeatherLevels.None
 }
@@ -59,6 +61,7 @@ fun weatherAt(
         country = home?.country,
         season = home?.let { SeasonTable.country(it.country)?.seasonIn(month) },
         cardWeather = fromCard,
+        month = month,
     )
 }
 

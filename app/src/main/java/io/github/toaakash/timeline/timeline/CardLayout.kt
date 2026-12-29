@@ -42,6 +42,18 @@ fun zoomViewFor(unit: TickUnit): ZoomView = when (unit) {
     TickUnit.Decade, TickUnit.Century -> ZoomView.MultiYear
 }
 
+/** The last day of the period [date] falls in at [view]. */
+fun periodEnd(date: LocalDate, view: ZoomView): LocalDate {
+    val start = periodAnchor(date, view)
+    return when (view) {
+        ZoomView.Day -> start
+        ZoomView.Week -> start.plusDays(6)
+        ZoomView.Month -> start.plusMonths(1).minusDays(1)
+        ZoomView.Year -> start.plusYears(1).minusDays(1)
+        ZoomView.MultiYear -> start.plusYears(10).minusDays(1)
+    }
+}
+
 /** The first day of the period [date] falls in at [view]: used to group counted cards. */
 fun periodAnchor(date: LocalDate, view: ZoomView): LocalDate = when (view) {
     ZoomView.Day -> date

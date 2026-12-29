@@ -91,4 +91,15 @@ class CardLayoutTest {
         assertEquals(false, showsBirthdays(120f))
         assertEquals(false, showsBirthdays(3_650f))
     }
+
+    @Test
+    fun `the period on screen follows the zoom`() {
+        val date = LocalDate.of(2026, 12, 30)
+        fun period(view: ZoomView) = "${periodAnchor(date, view)} ${periodEnd(date, view)}"
+        assertEquals("2026-12-30 2026-12-30", period(ZoomView.Day))
+        assertEquals("2026-12-28 2027-01-03", period(ZoomView.Week))
+        assertEquals("2026-12-01 2026-12-31", period(ZoomView.Month))
+        assertEquals("2026-01-01 2026-12-31", period(ZoomView.Year))
+        assertEquals("2020-01-01 2029-12-31", period(ZoomView.MultiYear))
+    }
 }

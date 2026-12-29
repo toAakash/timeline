@@ -168,4 +168,15 @@ class BuiltInTimelinesTest {
         assertEquals(added, repository.addBuiltIns(added))
         assertEquals(listOf("MS Dhoni"), names())
     }
+
+    @Test
+    fun `India gets its weather once, unless it has a home`() = runBlocking {
+        repository.seedIfEmpty()
+        val added = repository.addBuiltIns(emptySet())
+        val home = repository.homes("india").first().single()
+        assertEquals("IN", home.country)
+        repository.deleteHome(home.id)
+        repository.addBuiltIns(added)
+        assertTrue(repository.homes("india").first().isEmpty())
+    }
 }
