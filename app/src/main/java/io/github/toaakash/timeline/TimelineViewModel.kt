@@ -1,39 +1,54 @@
 package io.github.toaakash.timeline
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import io.github.toaakash.timeline.data.BundleFile
+import io.github.toaakash.timeline.data.AudioStore
+import io.github.toaakash.timeline.data.BackupService
 import io.github.toaakash.timeline.data.ImageStore
 import io.github.toaakash.timeline.data.ImportConflict
 import io.github.toaakash.timeline.data.LegacyBackground
-import io.github.toaakash.timeline.data.LegacyPrefs
+import io.github.toaakash.timeline.data.OpenResult
+import io.github.toaakash.timeline.data.OpenedBundle
 import io.github.toaakash.timeline.data.SelectionStore
-import io.github.toaakash.timeline.data.TimelineDatabase
 import io.github.toaakash.timeline.data.TimelineRepository
+import io.github.toaakash.timeline.reminders.Reminders
 import io.github.toaakash.timeline.timeline.BackgroundMode
 import io.github.toaakash.timeline.timeline.BackgroundPhoto
 import io.github.toaakash.timeline.timeline.BackgroundRange
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.IndiaTimeline
+import io.github.toaakash.timeline.timeline.JournalEntry
+import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.SavedFilter
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineBackground
+import io.github.toaakash.timeline.timeline.cardFrom
+import io.github.toaakash.timeline.widget.MemoryWidget
+import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Holds the app's timeline state: the list of timelines, which one is open, and that timeline's
@@ -45,6 +60,11 @@ class TimelineViewModel(
     private val selectionStore: SelectionStore,
     private val legacyBackground: LegacyBackground,
     private val imageStore: ImageStore,
+    private val audioStore: AudioStore,
+    private val backups: BackupService,
+    private val resolver: ContentResolver,
+    // Lets the reminders and the widget catch up with the cards.
+    private val onCardsChanged: suspend () -> Unit,
 ) : ViewModel() {
 
     private val selectedIdState = MutableStateFlow(selectionStore.load())
@@ -63,6 +83,17 @@ class TimelineViewModel(
         selected.flatMapLatest { timeline ->
             if (timeline == null) flowOf(emptyList()) else repository.cards(timeline.id)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Everything outside the open timeline that the screens need. */
+    val library: StateFlow<Library> = combine(
+        repository.allCards,
+        repository.journal,
+        repository.people,
+        repository.savedFilters,
+        combine(repository.deletedCards, repository.deletedEntries) { cards, entries -> cards to entries },
+    ) { cards, journal, people, filters, (deletedCards, deletedEntries) ->
+        Library(cards, journal, people, filters, deletedCards, deletedEntries)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Library())
 
     val homes: StateFlow<List<Home>> = ofSelected { repository.homes(it) }
 
@@ -85,7 +116,23 @@ class TimelineViewModel(
                 selectedIdState.value = migratedSelection ?: IndiaTimeline.ID
             }
             adoptLegacyBackground()
+            tidyUp()
         }
+        viewModelScope.launch {
+            // Wait for a pause, so that a run of changes counts as one.
+            repository.allCards.distinctUntilChanged().collectLatest {
+                delay(CATCH_UP_MILLIS)
+                onCardsChanged()
+            }
+        }
+    }
+
+    /** Empties what is past its 30 days from the trash, then deletes files that nothing uses any more. */
+    private suspend fun tidyUp() = withContext(Dispatchers.IO) {
+        repository.purgeTrash()
+        val dayAgo = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        imageStore.removeUnused(repository.imagesInUse(), dayAgo)
+        audioStore.removeUnused(repository.voiceNotesInUse(), dayAgo)
     }
 
     /** Hands the background of versions before 1.0.2 to the timelines (F53). Safe to repeat if interrupted. */
@@ -151,40 +198,101 @@ class TimelineViewModel(
 
     fun updateCard(card: Card) = viewModelScope.launch { repository.updateCard(card) }
 
+    fun trashCard(id: Long) = viewModelScope.launch { repository.trashCard(id) }
+
+    fun restoreCard(id: Long) = viewModelScope.launch { repository.restoreCard(id) }
+
+    /** Deletes a card for good. Its files go the next time the app tidies up. */
     fun deleteCard(id: Long) = viewModelScope.launch { repository.deleteCard(id) }
+
+    fun saveEntry(entry: JournalEntry) = viewModelScope.launch { repository.saveEntry(entry) }
+
+    fun trashEntry(id: Long) = viewModelScope.launch { repository.trashEntry(id) }
+
+    fun restoreEntry(id: Long) = viewModelScope.launch { repository.restoreEntry(id) }
+
+    fun deleteEntry(id: Long) = viewModelScope.launch { repository.deleteEntry(id) }
+
+    fun emptyTrash() = viewModelScope.launch { repository.emptyTrash() }
+
+    fun savePerson(person: Person) = viewModelScope.launch { repository.savePerson(person) }
+
+    fun deletePerson(uid: String) = viewModelScope.launch { repository.deletePerson(uid) }
+
+    fun saveFilter(filter: SavedFilter) = viewModelScope.launch { repository.saveFilter(filter) }
+
+    fun deleteFilter(id: Long) = viewModelScope.launch { repository.deleteFilter(id) }
+
+    /** A card made from a journal entry, with its own copies of the photos and voice notes (F98). */
+    suspend fun cardDraft(entry: JournalEntry, timelineId: String): Card = withContext(Dispatchers.IO) {
+        cardFrom(entry, timelineId).copy(
+            images = entry.images.mapNotNull(imageStore::duplicate),
+            voiceNotes = entry.voiceNotes.mapNotNull(audioStore::duplicate),
+        )
+    }
 
     fun moveCard(cardId: Long, newTimelineId: String) = viewModelScope.launch {
         repository.moveCard(cardId, newTimelineId)
     }
 
-    /** Builds export JSON for all timelines, or just [timelineIds] (F22). */
-    suspend fun buildBundle(timelineIds: List<String>?): String =
-        repository.exportBundle(timelineIds, System.currentTimeMillis())
+    /** Writes an export of all timelines, or just [timelineIds], to [uri] (F22). Leaving the screen doesn't stop it. */
+    suspend fun export(timelineIds: List<String>?, password: CharArray?, uri: Uri): Boolean = viewModelScope.async {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val out = resolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open the file")
+                backups.export(timelineIds, password, out)
+            }.isSuccess
+        }
+    }.await()
 
-    fun applyImport(file: BundleFile, conflict: ImportConflict) = viewModelScope.launch {
-        repository.applyImport(file, conflict)
-    }
+    suspend fun openBundle(uri: Uri, password: CharArray?): OpenResult =
+        viewModelScope.async { backups.open(uri, password) }.await()
+
+    suspend fun importBundle(bundle: OpenedBundle, conflict: ImportConflict): ImportResult = viewModelScope.async {
+        when {
+            !backups.import(bundle, conflict) -> ImportResult.Failed
+            backups.missesBackgrounds(bundle) -> ImportResult.DoneWithoutPhotos
+            else -> ImportResult.Done
+        }
+    }.await()
 
     companion object {
-        /** Builds the view model with a repository backed by the Room database. */
+        private const val CATCH_UP_MILLIS = 1_000L
+
+        /** Builds the view model on the app's shared services. */
         fun factory(context: Context): ViewModelProvider.Factory {
             val appContext = context.applicationContext
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    val dao = TimelineDatabase.get(appContext).timelineDao()
-                    val repository = TimelineRepository(
-                        dao = dao,
-                        legacy = { LegacyPrefs.read(appContext) },
-                    )
+                    val services = AppServices.get(appContext)
                     return TimelineViewModel(
-                        repository = repository,
+                        repository = services.repository,
                         selectionStore = SelectionStore(appContext),
                         legacyBackground = LegacyBackground(appContext),
-                        imageStore = ImageStore(appContext),
+                        imageStore = services.images,
+                        audioStore = services.audio,
+                        backups = services.backups,
+                        resolver = appContext.contentResolver,
+                        onCardsChanged = {
+                            Reminders.sync(appContext)
+                            MemoryWidget.update(appContext)
+                        },
                     ) as T
                 }
             }
         }
     }
 }
+
+enum class ImportResult { Done, DoneWithoutPhotos, Failed }
+
+/** Cards of every timeline, the journal, people, saved filters and the trash. */
+data class Library(
+    val cards: List<Card> = emptyList(),
+    val journal: List<JournalEntry> = emptyList(),
+    val people: List<Person> = emptyList(),
+    val savedFilters: List<SavedFilter> = emptyList(),
+    val deletedCards: List<Card> = emptyList(),
+    val deletedEntries: List<JournalEntry> = emptyList(),
+)

@@ -68,14 +68,21 @@ data class AxisLayout(
  * Splits [cards] into side cards, dots and counted groups for the given [view] (F13, F14). So a
  * quiet period is never blank (F15), a period whose cards would all be counted has its most
  * important card promoted to a dot instead.
+ *
+ * With [showAll] nothing is folded away because of its importance, which is how a filter shows
+ * every match (F91).
  */
-fun buildAxisLayout(cards: List<Card>, view: ZoomView): AxisLayout {
+fun buildAxisLayout(cards: List<Card>, view: ZoomView, showAll: Boolean = false): AxisLayout {
+    if (showAll) {
+        val compact = view.index >= ZoomView.Month.index
+        return AxisLayout(cards.map { SideCard(it, compact) }, dots = emptyList(), counts = emptyList())
+    }
     val byPeriod = cards.groupBy { periodAnchor(it.anchorDate, view) }
-    val promoted = HashSet<Long>()
+    val promoted = HashSet<String>()
     byPeriod.forEach { (_, group) ->
-        val anyVisible = group.any { styleFor(it.importance, view) != CardStyle.Counted }
+        val anyVisible = group.any { styleFor(it.layoutImportance, view) != CardStyle.Counted }
         if (!anyVisible && group.isNotEmpty()) {
-            group.maxByOrNull { it.importance }?.let { promoted.add(it.id) }
+            group.maxByOrNull { it.layoutImportance }?.let { promoted.add(it.key) }
         }
     }
 
@@ -83,7 +90,7 @@ fun buildAxisLayout(cards: List<Card>, view: ZoomView): AxisLayout {
     val dots = ArrayList<Card>()
     val countByPeriod = LinkedHashMap<LocalDate, Int>()
     for (card in cards) {
-        val style = if (card.id in promoted) CardStyle.Dot else styleFor(card.importance, view)
+        val style = if (card.key in promoted) CardStyle.Dot else styleFor(card.layoutImportance, view)
         when (style) {
             CardStyle.Full -> sideCards.add(SideCard(card, compact = false))
             CardStyle.TitleOnly -> sideCards.add(SideCard(card, compact = true))

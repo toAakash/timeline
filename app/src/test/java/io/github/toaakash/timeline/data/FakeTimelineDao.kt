@@ -12,6 +12,9 @@ class FakeTimelineDao : TimelineDao {
     private val homes = MutableStateFlow(emptyList<HomeEntity>())
     private val ranges = MutableStateFlow(emptyList<BackgroundRangeEntity>())
     private val photos = MutableStateFlow(emptyList<BackgroundPhotoEntity>())
+    private val entries = MutableStateFlow(emptyList<JournalEntryEntity>())
+    private val people = MutableStateFlow(emptyList<PersonEntity>())
+    private val filters = MutableStateFlow(emptyList<SavedFilterEntity>())
     private var lastId = 100L
 
     private fun idFor(id: Long) = if (id == 0L) ++lastId else id
@@ -30,7 +33,7 @@ class FakeTimelineDao : TimelineDao {
         ranges.update { rows -> rows.filter { it.timelineId != id } }
     }
 
-    private fun cardsOf(rows: List<CardEntity>, id: String) = rows.filter { it.timelineId == id }.sortedBy { it.startEpochDay }
+    private fun cardsOf(rows: List<CardEntity>, id: String) = rows.filter { it.timelineId == id && it.deletedAt == null }.sortedBy { it.startEpochDay }
     override fun observeCards(timelineId: String): Flow<List<CardEntity>> = cards.map { cardsOf(it, timelineId) }
     override suspend fun cardsOnce(timelineId: String) = cardsOf(cards.value, timelineId)
     override suspend fun insertCard(card: CardEntity): Long {
@@ -44,6 +47,41 @@ class FakeTimelineDao : TimelineDao {
     override suspend fun deleteCard(id: Long) = cards.update { rows -> rows.filter { it.id != id } }
     override suspend fun moveCard(cardId: Long, newTimelineId: String) =
         cards.update { rows -> rows.map { if (it.id == cardId) it.copy(timelineId = newTimelineId) else it } }
+
+    override fun observeEveryCard() = cards.map { rows -> rows.sortedBy { it.startEpochDay } }
+    override suspend fun everyCardOnce() = cards.value.sortedBy { it.startEpochDay }
+    override suspend fun setCardDeleted(id: Long, deletedAt: Long?) =
+        cards.update { rows -> rows.map { if (it.id == id) it.copy(deletedAt = deletedAt) else it } }
+    override suspend fun purgeCards(before: Long) =
+        cards.update { rows -> rows.filterNot { it.deletedAt != null && it.deletedAt < before } }
+    override suspend fun updateCards(cards: List<CardEntity>) = cards.forEach { updateCard(it) }
+
+    private fun entriesOf(rows: List<JournalEntryEntity>) =
+        rows.sortedWith(compareByDescending<JournalEntryEntity> { it.epochDay }.thenByDescending { it.createdAt })
+    override fun observeEveryEntry() = entries.map(::entriesOf)
+    override suspend fun everyEntryOnce() = entriesOf(entries.value)
+    override suspend fun upsertEntry(entry: JournalEntryEntity) =
+        entries.update { rows -> rows.filter { it.id != entry.id } + entry.copy(id = idFor(entry.id)) }
+    override suspend fun upsertEntries(entries: List<JournalEntryEntity>) = entries.forEach { upsertEntry(it) }
+    override suspend fun setEntryDeleted(id: Long, deletedAt: Long?) =
+        entries.update { rows -> rows.map { if (it.id == id) it.copy(deletedAt = deletedAt) else it } }
+    override suspend fun deleteEntry(id: Long) = entries.update { rows -> rows.filter { it.id != id } }
+    override suspend fun purgeEntries(before: Long) =
+        entries.update { rows -> rows.filterNot { it.deletedAt != null && it.deletedAt < before } }
+
+    override fun observePeople(): Flow<List<PersonEntity>> = people.map { rows -> rows.sortedBy { it.name.lowercase() } }
+    override suspend fun peopleOnce() = people.value.sortedBy { it.name.lowercase() }
+    override suspend fun upsertPeople(people: List<PersonEntity>) = people.forEach { person ->
+        this.people.update { rows -> rows.filter { it.uid != person.uid } + person }
+    }
+    override suspend fun deletePersonRow(uid: String) = people.update { rows -> rows.filter { it.uid != uid } }
+
+    override fun observeFilters(): Flow<List<SavedFilterEntity>> = filters
+    override suspend fun filtersOnce() = filters.value
+    override suspend fun upsertFilters(filters: List<SavedFilterEntity>) = filters.forEach { filter ->
+        this.filters.update { rows -> rows.filter { it.id != filter.id } + filter.copy(id = idFor(filter.id)) }
+    }
+    override suspend fun deleteFilter(id: Long) = filters.update { rows -> rows.filter { it.id != id } }
 
     private fun homesOf(rows: List<HomeEntity>, id: String) =
         rows.filter { it.timelineId == id }.sortedWith(compareBy({ it.startEpochDay }, { it.id }))
@@ -75,6 +113,7 @@ class FakeTimelineDao : TimelineDao {
         ranges.update { rows -> rows.map { if (it.background == from) it.copy(background = to) else it } }
 
     override fun observePhotos(): Flow<List<BackgroundPhotoEntity>> = photos
+    override suspend fun photosOnce() = photos.value
     override suspend fun upsertPhoto(photo: BackgroundPhotoEntity) =
         photos.update { rows -> rows.filter { it.file != photo.file } + photo }
     override suspend fun deletePhotoRow(file: String) = photos.update { rows -> rows.filter { it.file != file } }

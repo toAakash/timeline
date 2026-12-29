@@ -112,7 +112,7 @@ class SceneStorageTest {
             Card(1, "t", "Snow", DatePoint(day("2019-12-14"), DatePrecision.Day), weather = CardWeather.Snow),
         )
         val file = TimelineBundle.decode(repository.exportBundle(null, 0L))
-        assertEquals(2, file.version)
+        assertEquals(3, file.version)
         assertEquals(setOf("own.jpg"), TimelineBundle.uploadedPhotos(file))
 
         listOf(ImportConflict.Replace, ImportConflict.KeepBoth).forEach { conflict ->

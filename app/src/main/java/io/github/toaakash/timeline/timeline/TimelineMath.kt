@@ -75,7 +75,8 @@ data class PlacedCard(
 /**
  * Lays the visible [cards] out either side of the axis, avoiding overlaps. The most important,
  * most central cards get a slot first, so when the view is zoomed out and cards would collide the
- * minor ones drop away (F16). [yOf] maps a date to its y on the axis.
+ * minor ones drop away (F16). [yOf] maps a date to its y on the axis. [sideOf] fixes the side of each
+ * card, true for the right, when two timelines are compared (F124).
  */
 fun placeCards(
     cards: List<Card>,
@@ -84,6 +85,7 @@ fun placeCards(
     cardHeight: Float,
     gap: Float,
     maxShift: Float = cardHeight * 2.5f,
+    sideOf: ((Card) -> Boolean)? = null,
 ): List<PlacedCard> {
     val margin = cardHeight
     data class Candidate(val card: Card, val axisY: Float, val top: Float?, val bottom: Float?)
@@ -105,7 +107,7 @@ fun placeCards(
 
     // Most important first (5 beats 1); ties broken by closeness to the centre of the screen.
     val ordered = candidates.sortedWith(
-        compareByDescending<Candidate> { it.card.importance }.thenBy { abs(it.axisY - viewportHeight / 2f) },
+        compareByDescending<Candidate> { it.card.layoutImportance }.thenBy { abs(it.axisY - viewportHeight / 2f) },
     )
 
     val left = ArrayList<Pair<Float, Float>>()
@@ -113,7 +115,7 @@ fun placeCards(
     val placed = ArrayList<PlacedCard>()
     var accepted = 0
     for (candidate in ordered) {
-        val sidesInOrder = if (accepted % 2 == 0) listOf(true, false) else listOf(false, true)
+        val sidesInOrder = if (sideOf != null) listOf(sideOf(candidate.card)) else if (accepted % 2 == 0) listOf(true, false) else listOf(false, true)
         for (onRight in sidesInOrder) {
             val occupied = if (onRight) right else left
             val slot = findSlot(occupied, candidate.axisY, cardHeight, gap, viewportHeight, maxShift)

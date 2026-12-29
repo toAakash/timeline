@@ -14,8 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HomeEntity::class,
         BackgroundRangeEntity::class,
         BackgroundPhotoEntity::class,
+        JournalEntryEntity::class,
+        PersonEntity::class,
+        SavedFilterEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class TimelineDatabase : RoomDatabase() {
@@ -54,6 +57,35 @@ abstract class TimelineDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS_2_3.forEach(db::execSQL)
         }
 
+        /**
+         * Version 4 adds the journal, people, saved filters, and the new card fields. Existing cards
+         * each get a uid of their own, which links and exports go by.
+         */
+        internal val STATEMENTS_3_4 = listOf(
+            "ALTER TABLE cards ADD COLUMN uid TEXT NOT NULL DEFAULT ''",
+            "UPDATE cards SET uid = lower(hex(randomblob(16)))",
+            "ALTER TABLE cards ADD COLUMN repeatsYearly INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE cards ADD COLUMN reminderDaysBefore INTEGER",
+            "ALTER TABLE cards ADD COLUMN reminderMinuteOfDay INTEGER",
+            "ALTER TABLE cards ADD COLUMN links TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE cards ADD COLUMN people TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE cards ADD COLUMN voiceNotes TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE cards ADD COLUMN deletedAt INTEGER",
+            "CREATE TABLE IF NOT EXISTS `journal_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`uid` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `text` TEXT NOT NULL, `mood` TEXT, " +
+                "`prompt` TEXT, `images` TEXT NOT NULL, `voiceNotes` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER)",
+            "CREATE INDEX IF NOT EXISTS `index_journal_entries_epochDay` ON `journal_entries` (`epochDay`)",
+            "CREATE TABLE IF NOT EXISTS `people` (`uid` TEXT NOT NULL, `name` TEXT NOT NULL, `emoji` TEXT, " +
+                "`note` TEXT, PRIMARY KEY(`uid`))",
+            "CREATE TABLE IF NOT EXISTS `saved_filters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `filter` TEXT NOT NULL)",
+        )
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS_3_4.forEach(db::execSQL)
+        }
+
         @Volatile
         private var instance: TimelineDatabase? = null
 
@@ -63,7 +95,7 @@ abstract class TimelineDatabase : RoomDatabase() {
                     context.applicationContext,
                     TimelineDatabase::class.java,
                     "timeline.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }

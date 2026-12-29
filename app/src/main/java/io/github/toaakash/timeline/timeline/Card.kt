@@ -11,6 +11,12 @@ enum class CardType(@param:StringRes val label: Int) {
     Event(R.string.type_event),
     Phase(R.string.type_phase),
     Milestone(R.string.type_milestone),
+    Birthday(R.string.type_birthday),
+    Anniversary(R.string.type_anniversary),
+    ;
+
+    /** Whether a new card of this type repeats every year unless the user says otherwise (F79). */
+    val usuallyRepeats: Boolean get() = this == Birthday || this == Anniversary
 }
 
 /**
@@ -20,7 +26,8 @@ enum class CardType(@param:StringRes val label: Int) {
  * event), new cards starting at 2 (F11).
  *
  * [images] are file names in the app's private image store, in display order: the first one is
- * the card's preview (F5). Reminders (F34) are not modelled yet.
+ * the card's preview (F5). [voiceNotes] are file names in the private audio store. [links] and
+ * [people] hold the [uid]s of other cards and of people, which stay the same through an export.
  */
 data class Card(
     val id: Long = 0L,
@@ -40,18 +47,42 @@ data class Card(
     val createdAt: Long = 0L,
     // Weather on the day itself (F68). Only a card pinned to a single day can have it (F69).
     val weather: CardWeather? = null,
+    val uid: String = "",
+    // Comes back on the same day every year (F28). Only a single-day card can repeat.
+    val repeatsYearly: Boolean = false,
+    val reminder: Reminder? = null,
+    val links: List<String> = emptyList(),
+    val people: List<String> = emptyList(),
+    val voiceNotes: List<String> = emptyList(),
+    // When the card was moved to the trash, or null while it is in use (F100).
+    val deletedAt: Long? = null,
+    // Which yearly return this is: 0 for the card itself. Worked out for display and never stored.
+    val occurrence: Int = 0,
 ) {
+    /** Tells the yearly returns of one card apart on screen, where they share an [id]. */
+    val key: String get() = if (occurrence == 0) "$id" else "$id+$occurrence"
+
+    /**
+     * How much room the card gets as the view zooms out. Yearly returns count a little less than the
+     * day itself, so a birthday from every year doesn't bury the big things (F80).
+     */
+    val layoutImportance: Int
+        get() = if (occurrence == 0) importance else (importance - 1).coerceIn(MIN_IMPORTANCE, MAX_RETURN_IMPORTANCE)
+
     /** The image shown on the card itself, or null if the card has none. */
     val previewImage: String? get() = images.firstOrNull()
 
     /** Whether this card spans a range of dates rather than sitting on a single period. */
     val isRange: Boolean get() = end != null && end.spanEnd.isAfter(start.spanStart)
 
-    /** Whether this card is pinned to a single day, and so can record that day's weather (F69). */
-    val canHaveWeather: Boolean get() = !isRange && start.precision == DatePrecision.Day
+    /** Whether this card is pinned to a single day, which weather, repeats and reminders need (F69). */
+    val isSingleDay: Boolean get() = !isRange && start.precision == DatePrecision.Day
 
-    /** This card without weather that it can't have, such as after its date became a whole month. */
-    fun withValidWeather(): Card = if (weather == null || canHaveWeather) this else copy(weather = null)
+    val canHaveWeather: Boolean get() = isSingleDay
+
+    /** This card without what it can't have, such as weather after its date became a whole month. */
+    fun withValidFields(): Card =
+        if (isSingleDay) this else copy(weather = null, repeatsYearly = false, reminder = null)
 
     /** The day the card is drawn against on the axis: the first day of its (start) period. */
     val anchorDate: LocalDate get() = start.spanStart
@@ -60,7 +91,8 @@ data class Card(
         const val MIN_IMPORTANCE = 1
         const val MAX_IMPORTANCE = 5
         const val DEFAULT_IMPORTANCE = 2
-        const val MAX_IMAGES = 10
+        const val MAX_IMAGES = 100
+        private const val MAX_RETURN_IMPORTANCE = 3
     }
 }
 

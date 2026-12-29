@@ -1,10 +1,14 @@
 package io.github.toaakash.timeline.data
 
 import io.github.toaakash.timeline.timeline.BackgroundMode
+import io.github.toaakash.timeline.timeline.BackgroundPhoto
 import io.github.toaakash.timeline.timeline.BackgroundRange
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.DatePoint
 import io.github.toaakash.timeline.timeline.Home
+import io.github.toaakash.timeline.timeline.JournalEntry
+import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.SavedFilter
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineBackground
 import io.github.toaakash.timeline.timeline.encode
@@ -16,10 +20,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * The export/import bundle (F22–F27). A bundle is a single JSON document holding whole timelines
- * and their cards. The format is deliberately plain and documented (see docs/bundle-format.md,
- * D5/F27) so other tools can read it. Dates are stored as epoch days with their precision, and
- * enums as their names, matching the rest of the app.
+ * The export/import bundle (F22–F27). A bundle is a zip with one JSON document, described here, and the
+ * photos and voice notes it names (F104). Versions 1 and 2 were the JSON document alone. The format is
+ * deliberately plain and documented (see docs/bundle-format.md, D5/F27) so other tools can read it. Dates
+ * are stored as epoch days with their precision, and enums as their names, matching the rest of the app.
  */
 @Serializable
 data class BundleFile(
@@ -27,7 +31,36 @@ data class BundleFile(
     val version: Int = TimelineBundle.VERSION,
     val exportedAt: Long = 0L,
     val timelines: List<BundleTimeline> = emptyList(),
+    // Added in version 3 (F104). The journal and filters only come with an export of everything.
+    val people: List<BundlePerson> = emptyList(),
+    val journal: List<BundleJournalEntry> = emptyList(),
+    val savedFilters: List<BundleFilter> = emptyList(),
+    val backgroundPhotos: List<BundleBackgroundPhoto> = emptyList(),
 )
+
+@Serializable
+data class BundlePerson(val uid: String, val name: String, val emoji: String? = null, val note: String? = null)
+
+@Serializable
+data class BundleJournalEntry(
+    val uid: String,
+    val epochDay: Long,
+    val text: String = "",
+    val mood: String? = null,
+    val prompt: String? = null,
+    val images: List<String> = emptyList(),
+    val voiceNotes: List<String> = emptyList(),
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+)
+
+/** A named filter. [filter] stays raw JSON, so one from a newer app can't spoil the whole bundle. */
+@Serializable
+data class BundleFilter(val name: String, val filter: String)
+
+/** An uploaded background photo, with the colours worked out from it. */
+@Serializable
+data class BundleBackgroundPhoto(val file: String, val light: Boolean, val panel: Int, val accent: Int)
 
 @Serializable
 data class BundleTimeline(
@@ -75,6 +108,15 @@ data class BundleCard(
     val createdAt: Long = 0L,
     // Added in version 2.
     val weather: String? = null,
+    // Added in version 3.
+    val uid: String = "",
+    val repeatsYearly: Boolean = false,
+    val reminderDaysBefore: Int? = null,
+    val reminderMinuteOfDay: Int? = null,
+    val links: List<String> = emptyList(),
+    val people: List<String> = emptyList(),
+    val images: List<String> = emptyList(),
+    val voiceNotes: List<String> = emptyList(),
 )
 
 /** A summary shown before an import is committed (F23). */
@@ -83,11 +125,14 @@ data class BundlePreview(
     val cardCount: Int,
     val earliest: LocalDate?,
     val latest: LocalDate?,
+    val photoCount: Int = 0,
+    val voiceCount: Int = 0,
+    val journalCount: Int = 0,
 )
 
 object TimelineBundle {
     const val FORMAT = "timeline-bundle"
-    const val VERSION = 2
+    const val VERSION = 3
 
     private val json = Json {
         prettyPrint = true
@@ -102,6 +147,10 @@ object TimelineBundle {
         exportedAt: Long,
         homesByTimelineId: Map<String, List<Home>> = emptyMap(),
         rangesByTimelineId: Map<String, List<BackgroundRange>> = emptyMap(),
+        people: List<Person> = emptyList(),
+        journal: List<JournalEntry> = emptyList(),
+        savedFilters: List<SavedFilter> = emptyList(),
+        backgroundPhotos: List<BackgroundPhoto> = emptyList(),
     ): String {
         val bundle = BundleFile(
             exportedAt = exportedAt,
@@ -122,6 +171,12 @@ object TimelineBundle {
                     },
                 )
             },
+            people = people.map { BundlePerson(it.uid, it.name, it.emoji, it.note) },
+            journal = journal.map { it.toBundle() },
+            savedFilters = savedFilters.map { BundleFilter(it.name, it.filter.encode()) },
+            backgroundPhotos = backgroundPhotos.map {
+                BundleBackgroundPhoto(it.file, it.tint.light, it.tint.panel, it.tint.accent)
+            },
         )
         return json.encodeToString(BundleFile.serializer(), bundle)
     }
@@ -137,7 +192,16 @@ object TimelineBundle {
         return file
     }
 
-    /** Uploaded photos that [file] uses. Bundles name them but don't carry them (F72). */
+    /** Every photo that [file] names: on cards, in the journal and as backgrounds. */
+    fun images(file: BundleFile): Set<String> =
+        (file.timelines.flatMap { it.cards }.flatMap { it.images } + file.journal.flatMap { it.images }).toSet() +
+            uploadedPhotos(file)
+
+    /** Every voice note that [file] names. */
+    fun voiceNotes(file: BundleFile): Set<String> =
+        (file.timelines.flatMap { it.cards }.flatMap { it.voiceNotes } + file.journal.flatMap { it.voiceNotes }).toSet()
+
+    /** Uploaded background photos that [file] uses. */
     fun uploadedPhotos(file: BundleFile): Set<String> = file.timelines
         .flatMap { timeline -> timeline.backgroundRanges.map { it.background } + timeline.background }
         .mapNotNull { (parseBackground(it) as? TimelineBackground.Custom)?.file }
@@ -151,6 +215,9 @@ object TimelineBundle {
             cardCount = cards.size,
             earliest = days.minOrNull()?.let { LocalDate.ofEpochDay(it) },
             latest = days.maxOrNull()?.let { LocalDate.ofEpochDay(it) },
+            photoCount = images(file).size,
+            voiceCount = voiceNotes(file).size,
+            journalCount = file.journal.size,
         )
     }
 }
@@ -167,9 +234,41 @@ internal fun Card.toBundle(): BundleCard = BundleCard(
     color = color.name,
     tags = tags,
     emoji = emoji,
-    timeMinuteOfDay = time?.let { it.hour * 60 + it.minute },
+    timeMinuteOfDay = time?.minuteOfDay,
     createdAt = createdAt,
     weather = weather?.name,
+    uid = uid,
+    repeatsYearly = repeatsYearly,
+    reminderDaysBefore = reminder?.daysBefore,
+    reminderMinuteOfDay = reminder?.time?.minuteOfDay,
+    links = links,
+    people = people,
+    images = images,
+    voiceNotes = voiceNotes,
+)
+
+internal fun JournalEntry.toBundle(): BundleJournalEntry = BundleJournalEntry(
+    uid = uid,
+    epochDay = date.toEpochDay(),
+    text = text,
+    mood = mood?.name,
+    prompt = prompt,
+    images = images,
+    voiceNotes = voiceNotes,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+internal fun BundleJournalEntry.toEntry(): JournalEntry = JournalEntry(
+    uid = uid,
+    date = LocalDate.ofEpochDay(epochDay),
+    text = text,
+    mood = parseMood(mood),
+    prompt = prompt,
+    images = images,
+    voiceNotes = voiceNotes,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
 )
 
 internal fun BundleHome.toHome(timelineId: String): Home =
@@ -193,7 +292,14 @@ internal fun BundleCard.toCard(timelineId: String): Card = Card(
     color = parseColor(color),
     tags = tags,
     emoji = emoji,
-    time = timeMinuteOfDay?.let { java.time.LocalTime.of(it / 60, it % 60) },
+    time = timeMinuteOfDay?.toTime(),
     createdAt = createdAt,
     weather = parseCardWeather(weather),
-).withValidWeather()
+    uid = uid,
+    repeatsYearly = repeatsYearly,
+    reminder = reminderOf(reminderDaysBefore, reminderMinuteOfDay),
+    links = links,
+    people = people,
+    images = images,
+    voiceNotes = voiceNotes,
+).withValidFields()

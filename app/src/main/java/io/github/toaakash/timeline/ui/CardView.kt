@@ -39,6 +39,7 @@ import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.CardType
 import io.github.toaakash.timeline.timeline.clampImportance
+import java.time.LocalDate
 
 /** Most important cards are drawn at 60% of the original card size (a 40% reduction). */
 private const val MAX_SCALE = 0.60f
@@ -127,7 +128,7 @@ fun CardView(
                     }
                     if (!compact) {
                         Text(
-                            text = card.dateText(),
+                            text = listOfNotNull(card.returnLabel(LocalDate.now()), card.dateText()).joinToString(" · "),
                             fontSize = detailSize.sp,
                             lineHeight = (detailSize * 1.2f).sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -188,7 +189,7 @@ private fun cardShape(type: CardType, isRange: Boolean, onRight: Boolean, scale:
     return when {
         isRange -> RoundedCornerShape(r(16))
         else -> when (type) {
-            CardType.Thought -> RoundedCornerShape(r(22))
+            CardType.Thought, CardType.Birthday, CardType.Anniversary -> RoundedCornerShape(r(22))
             CardType.Event -> if (onRight) {
                 RoundedCornerShape(topStart = r(4), topEnd = r(18), bottomEnd = r(18), bottomStart = r(4))
             } else {

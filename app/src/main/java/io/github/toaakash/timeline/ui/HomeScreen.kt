@@ -1,8 +1,10 @@
 package io.github.toaakash.timeline.ui
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
@@ -13,18 +15,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -48,26 +57,35 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.toaakash.timeline.ImportResult
+import io.github.toaakash.timeline.Library
 import io.github.toaakash.timeline.R
-import io.github.toaakash.timeline.data.BundleFile
-import io.github.toaakash.timeline.data.ImportConflict
-import io.github.toaakash.timeline.data.TimelineBundle
+import io.github.toaakash.timeline.data.OpenResult
+import io.github.toaakash.timeline.data.OpenedBundle
+import io.github.toaakash.timeline.lock.AppLockStore
 import io.github.toaakash.timeline.timeline.BackgroundPhoto
 import io.github.toaakash.timeline.timeline.BackgroundPlan
 import io.github.toaakash.timeline.timeline.BackgroundRange
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.CardFilter
 import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.IndiaTimeline
+import io.github.toaakash.timeline.timeline.JournalEntry
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineScale
 import io.github.toaakash.timeline.timeline.WeatherLevels
+import io.github.toaakash.timeline.timeline.YEARS_AHEAD
 import io.github.toaakash.timeline.timeline.ZoomView
+import io.github.toaakash.timeline.timeline.linkedCards
 import io.github.toaakash.timeline.timeline.rememberToday
+import io.github.toaakash.timeline.timeline.storyWith
 import io.github.toaakash.timeline.timeline.weatherAt
+import io.github.toaakash.timeline.timeline.withReturns
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,8 +103,8 @@ fun HomeScreen(
     onAddTimeline: (name: String, start: LocalDate) -> Unit,
     onAddCard: (Card) -> Unit,
     onUpdateCard: (Card) -> Unit,
-    onExport: suspend (List<String>?) -> String,
-    onImport: (BundleFile, ImportConflict) -> Unit,
+    library: Library,
+    actions: LibraryActions,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     homes: List<Home> = emptyList(),
@@ -98,6 +116,10 @@ fun HomeScreen(
     movingWeather: Boolean = true,
     onMovingWeatherChange: (Boolean) -> Unit = {},
     onDarkBars: (Boolean) -> Unit = {},
+    request: LaunchRequest? = null,
+    onRequestDone: () -> Unit = {},
+    // While true, nothing new may open: a new window would lie on top of the lock screen.
+    locked: Boolean = false,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Start) }
     var showAddTimeline by rememberSaveable { mutableStateOf(false) }
@@ -109,18 +131,81 @@ fun HomeScreen(
     var showBackground by rememberSaveable { mutableStateOf(false) }
     var showHomes by rememberSaveable { mutableStateOf(false) }
     var showExportChooser by rememberSaveable { mutableStateOf(false) }
-    var importFile by remember { mutableStateOf<BundleFile?>(null) }
+    var importing by remember { mutableStateOf<OpenedBundle?>(null) }
+    // A protected file waiting for its password, and whether the last one was wrong.
+    var protectedFile by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableStateOf<Screen?>(null) }
+    var personId by rememberSaveable { mutableStateOf<String?>(null) }
+    var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(CardFilter()) }
+    var showFilter by rememberSaveable { mutableStateOf(false) }
+    var compareId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickingCompare by rememberSaveable { mutableStateOf(false) }
+    // The journal entry being written: an existing one by id, or a new one with this question.
+    var entryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var entryPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf<Card?>(null) }
+    // A date to show once its timeline is open.
+    var goTo by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val today by rememberToday()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val imageStore = rememberImageStore()
 
     val onTimeline = selectedTab == HomeTab.ZoomableTimeline
-    val expandedCard = cards.firstOrNull { it.id == expandedCardId }
+    // Any timeline's card can be open, because search, people and links reach all of them.
+    val expandedCard = library.cards.firstOrNull { it.id == expandedCardId }
     val appDark = themeMode.isDark()
     val density = LocalDensity.current.density
     val view = remember(selected.id, density) { TimelineViewState(today, density, scope) }
+
+    val lastReturn = remember(today) { today.plusYears(YEARS_AHEAD) }
+    val shownCards = remember(cards, filter, lastReturn) { cards.filter(filter::matches).withReturns(lastReturn) }
+    val compared = timelines.firstOrNull { it.id == compareId && it.id != selected.id }
+    val comparedCards = remember(library.cards, compared?.id, filter, lastReturn) {
+        compared?.let { other ->
+            library.cards.filter { it.timelineId == other.id && filter.matches(it) }.withReturns(lastReturn)
+        }
+    }
+
+    fun showOnTimeline(card: Card) {
+        // A card the filter hides could not be shown.
+        if (!filter.matches(card)) filter = CardFilter()
+        goTo = card.timelineId to card.anchorDate.toEpochDay()
+        if (card.timelineId != selected.id && card.timelineId != compared?.id) onSelectTimeline(card.timelineId)
+        screen = null
+        personId = null
+        expandedCardId = null
+        selectedTab = HomeTab.ZoomableTimeline
+    }
+    LaunchedEffect(goTo, view, compared?.id) {
+        val (timelineId, day) = goTo ?: return@LaunchedEffect
+        if (timelineId != selected.id && timelineId != compared?.id) return@LaunchedEffect
+        view.fitted = true
+        view.jumpTo(day.toDouble(), TimelineScale.pixelsPerDay(ZoomView.Week, density))
+        goTo = null
+    }
+
+    fun openCard(card: Card) {
+        expandedFrom = null
+        expandedCardId = card.id
+    }
+
+    LaunchedEffect(request, library.cards, locked) {
+        if (locked) return@LaunchedEffect
+        when (request) {
+            null -> Unit
+            LaunchRequest.AddCard -> {
+                draft = null
+                addCardOn = today.toEpochDay()
+                onRequestDone()
+            }
+            is LaunchRequest.OpenCard -> library.cards.firstOrNull { it.id == request.id }?.let {
+                openCard(it)
+                onRequestDone()
+            }
+        }
+    }
 
     // Rows of the timeline that was open before can linger for a moment after switching.
     val ownHomes = remember(homes, selected.id) { homes.filter { it.timelineId == selected.id } }
@@ -153,43 +238,37 @@ fun HomeScreen(
         }
     }
 
-    // Which timelines a pending export covers: null means "all".
+    // What a pending export covers, null for everything, and its password.
     var pendingExportIds by remember { mutableStateOf<List<String>?>(null) }
+    var pendingPassword by remember { mutableStateOf<String?>(null) }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val json = onExport(pendingExportIds)
-                val ok = runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
-                }.isSuccess
-                Toast.makeText(
-                    context,
-                    if (ok) R.string.export_done else R.string.export_failed,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+    fun toast(text: Int, length: Int = Toast.LENGTH_SHORT) = Toast.makeText(context, text, length).show()
+
+    fun export(uri: Uri?) {
+        val password = pendingPassword?.toCharArray()
+        pendingPassword = null
+        if (uri == null) return
+        scope.launch {
+            working = true
+            val worked = try { actions.onExport(pendingExportIds, password, uri) } finally { working = false }
+            toast(if (worked) R.string.export_done else R.string.export_failed)
         }
     }
+    val zipLauncher = rememberLauncherForActivityResult(CreateDocument("application/zip"), ::export)
+    val protectedLauncher = rememberLauncherForActivityResult(CreateDocument("application/octet-stream"), ::export)
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                val file = text?.let { runCatching { TimelineBundle.decode(it) }.getOrNull() }
-                if (file == null) {
-                    Toast.makeText(context, R.string.import_failed, Toast.LENGTH_SHORT).show()
-                } else {
-                    importFile = file
-                }
-            }
+    fun openBundle(uri: Uri, password: String?) = scope.launch {
+        working = true
+        val result = try { actions.onOpenBundle(uri, password?.toCharArray()) } finally { working = false }
+        protectedFile = null
+        when (result) {
+            is OpenResult.Ready -> importing = result.bundle
+            is OpenResult.NeedsPassword -> protectedFile = uri to result.wrong
+            OpenResult.Invalid -> toast(R.string.import_failed)
         }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) openBundle(uri, null)
     }
 
     ModalNavigationDrawer(
@@ -213,7 +292,7 @@ fun HomeScreen(
                     scope.launch { drawerState.close() }
                 },
                 onImport = {
-                    importLauncher.launch(arrayOf("application/json", "*/*"))
+                    importLauncher.launch(arrayOf("*/*"))
                     scope.launch { drawerState.close() }
                 },
                 onEditBackground = {
@@ -228,6 +307,14 @@ fun HomeScreen(
                 },
                 movingWeather = movingWeather,
                 onMovingWeatherChange = onMovingWeatherChange,
+                onCompare = {
+                    pickingCompare = true
+                    scope.launch { drawerState.close() }
+                },
+                onOpenScreen = {
+                    screen = it
+                    scope.launch { drawerState.close() }
+                },
             )
         },
     ) {
@@ -240,8 +327,12 @@ fun HomeScreen(
             Scaffold(
                 containerColor = if (onTimeline) Color.Transparent else MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
-                // While a card's details cover the screen, a screen reader should only find them.
-                modifier = if (expandedCard != null) Modifier.clearAndSetSemantics {} else Modifier,
+                // What covers the tabs should be all that a screen reader finds.
+                modifier = if (listOf(expandedCard, screen, personId, entryId).any { it != null }) {
+                    Modifier.clearAndSetSemantics {}
+                } else {
+                    Modifier
+                },
                 topBar = {
                     TopAppBar(
                         title = {
@@ -258,6 +349,11 @@ fun HomeScreen(
                         },
                         actions = {
                             if (onTimeline) {
+                                IconButton(onClick = { showFilter = true }) {
+                                    BadgedBox(badge = { if (!filter.isEmpty) Badge() }) {
+                                        Icon(painterResource(R.drawable.ic_filter), stringResource(R.string.filter))
+                                    }
+                                }
                                 PhotoButton(background, onClick = { showBackground = true })
                                 NowButton(
                                     onClick = {
@@ -281,7 +377,14 @@ fun HomeScreen(
                         BottomTabs(
                             selected = selectedTab,
                             onSelect = { selectedTab = it },
-                            onAdd = { addCardOn = today.toEpochDay() },
+                            onAdd = {
+                                if (selectedTab == HomeTab.Journal) {
+                                    entryPrompt = null
+                                    entryId = 0L
+                                } else {
+                                    addCardOn = today.toEpochDay()
+                                }
+                            },
                         )
                     }
                 },
@@ -304,9 +407,31 @@ fun HomeScreen(
                                     onOpenHomes = { showHomes = true },
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 )
+                                val barPadding = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                if (compared != null) {
+                                    CompareBar(
+                                        left = selected.name,
+                                        right = compared.name,
+                                        onChange = { pickingCompare = true },
+                                        onStop = { compareId = null },
+                                        modifier = barPadding,
+                                    )
+                                }
+                                if (!filter.isEmpty) {
+                                    ActiveFilterBar(
+                                        filter = filter,
+                                        people = library.people,
+                                        count = (shownCards + comparedCards.orEmpty()).count { it.occurrence == 0 },
+                                        onEdit = { showFilter = true },
+                                        onClear = { filter = CardFilter() },
+                                        modifier = barPadding,
+                                    )
+                                }
                                 TimelineCanvas(
                                     timeline = selected,
-                                    cards = cards,
+                                    cards = shownCards,
+                                    showAll = !filter.isEmpty,
+                                    otherCards = comparedCards,
                                     today = today,
                                     onAddAt = { date -> addCardOn = date.toEpochDay() },
                                     onCardTap = { card, from ->
@@ -321,12 +446,103 @@ fun HomeScreen(
                             HomeTab.Memories -> MemoriesScreen(
                                 cards = cards,
                                 today = today,
-                                onCardClick = {
-                                    expandedFrom = null
-                                    expandedCardId = it.id
+                                onCardClick = ::openCard,
+                                entries = library.journal,
+                                onEntryClick = { entryId = it.id },
+                            )
+                            HomeTab.Journal -> JournalScreen(
+                                entries = library.journal,
+                                today = today,
+                                onOpen = { entryId = it.id },
+                                onWrite = {
+                                    entryPrompt = it
+                                    entryId = 0L
                                 },
+                                onOpenMoods = { screen = Screen.Moods },
+                            )
+                            HomeTab.Search -> SearchScreen(
+                                library = library,
+                                timelines = timelines,
+                                onOpenCard = ::openCard,
+                                onOpenEntry = { entryId = it.id },
+                                onSaveFilter = actions.onSaveFilter,
+                                onDeleteFilter = actions.onDeleteFilter,
                             )
                         }
+                    }
+                }
+            }
+
+            when (screen) {
+                null -> Unit
+                Screen.People -> PeopleScreen(
+                    people = library.people,
+                    cards = library.cards,
+                    onOpen = { personId = it.uid },
+                    onSave = actions.onSavePerson,
+                    onBack = { screen = null },
+                )
+                Screen.Trash -> TrashScreen(
+                    cards = library.deletedCards,
+                    entries = library.deletedEntries,
+                    onRestoreCard = actions.onRestoreCard,
+                    onDeleteCard = actions.onDeleteCard,
+                    onRestoreEntry = actions.onRestoreEntry,
+                    onDeleteEntry = actions.onDeleteEntry,
+                    onEmpty = actions.onEmptyTrash,
+                    onBack = { screen = null },
+                )
+                Screen.YearReview -> YearReviewScreen(cards, library.journal, library.people, today, onBack = { screen = null })
+                Screen.Moods -> MoodYearScreen(library.journal, today, onBack = { screen = null })
+                Screen.AutoBackup -> AutoBackupScreen(onBack = { screen = null })
+                Screen.AppLock -> {
+                    val lock = remember(context) { AppLockStore(context) }
+                    AppLockSettings(lock, onChange = actions.onLockChanged, onBack = { screen = null })
+                }
+            }
+            library.people.firstOrNull { it.uid == personId }?.let { person ->
+                PersonScreen(
+                    person = person,
+                    cards = library.cards,
+                    timelines = timelines,
+                    onOpenCard = ::openCard,
+                    onShowOnTimeline = {
+                        filter = CardFilter(people = setOf(person.uid))
+                        storyWith(person, library.cards).firstOrNull { it.timelineId == selected.id }
+                            ?.let(::showOnTimeline)
+                            ?: showOnTimeline(storyWith(person, library.cards).first())
+                    },
+                    onSave = actions.onSavePerson,
+                    onDelete = {
+                        personId = null
+                        actions.onDeletePerson(person.uid)
+                    },
+                    onBack = { personId = null },
+                )
+            }
+            entryId?.let { id ->
+                val entry = if (id == 0L) {
+                    remember { JournalEntry(date = today, prompt = entryPrompt) }
+                } else {
+                    library.journal.firstOrNull { it.id == id }
+                }
+                if (entry != null) {
+                    key(id) {
+                        JournalEditor(
+                            initial = entry,
+                            onSave = actions.onSaveEntry,
+                            onDelete = {
+                                actions.onTrashEntry(id)
+                                toast(R.string.moved_to_trash)
+                            },
+                            onToCard = { from ->
+                                scope.launch {
+                                    draft = actions.onCardDraft(from, selected.id)
+                                    addCardOn = from.date.toEpochDay()
+                                }
+                            },
+                            onClose = { entryId = null },
+                        )
                     }
                 }
             }
@@ -350,9 +566,35 @@ fun HomeScreen(
                         } else {
                             null
                         },
+                        linked = remember(card, library.cards) { linkedCards(card, library.cards) },
+                        people = library.people.filter { it.uid in card.people },
+                        onOpenCard = ::openCard,
+                        onOpenPerson = {
+                            expandedCardId = null
+                            personId = it.uid
+                        },
+                        onShowOnTimeline = { showOnTimeline(card) },
+                        onDelete = {
+                            expandedCardId = null
+                            actions.onTrashCard(card.id)
+                            toast(R.string.moved_to_trash)
+                        },
                     )
                 }
             }
+        }
+
+        if (showFilter) {
+            FilterSheet(
+                filter = filter,
+                onChange = { filter = it },
+                cards = cards + comparedCards.orEmpty().filter { it.occurrence == 0 },
+                people = library.people,
+                saved = library.savedFilters,
+                onSave = actions.onSaveFilter,
+                onDelete = actions.onDeleteFilter,
+                onDismiss = { showFilter = false },
+            )
         }
 
         if (showBackground) {
@@ -394,19 +636,30 @@ fun HomeScreen(
         AddCardDialog(
             timelineId = selected.id,
             initialDate = LocalDate.ofEpochDay(epochDay),
-            onDismiss = { addCardOn = null },
+            draft = draft,
+            allCards = library.cards,
+            people = library.people,
+            onAddPerson = actions.onSavePerson,
+            onDismiss = {
+                addCardOn = null
+                draft = null
+            },
             onConfirm = { card ->
                 onAddCard(card)
                 addCardOn = null
+                draft = null
             },
         )
     }
 
-    cards.firstOrNull { it.id == editingCardId }?.let { card ->
+    library.cards.firstOrNull { it.id == editingCardId }?.let { card ->
         AddCardDialog(
             timelineId = card.timelineId,
             initialDate = card.anchorDate,
             existing = card,
+            allCards = library.cards,
+            people = library.people,
+            onAddPerson = actions.onSavePerson,
             onDismiss = { editingCardId = null },
             onConfirm = { updated ->
                 onUpdateCard(updated)
@@ -415,125 +668,92 @@ fun HomeScreen(
         )
     }
 
+    if (pickingCompare) {
+        CompareDialog(
+            current = selected,
+            others = timelines.filter { it.id != selected.id },
+            chosen = compared?.id,
+            onDismiss = { pickingCompare = false },
+            onPick = {
+                compareId = it
+                pickingCompare = false
+                screen = null
+                selectedTab = HomeTab.ZoomableTimeline
+            },
+        )
+    }
+
     if (showExportChooser) {
-        ExportChooserDialog(
+        ExportDialog(
             currentName = selected.name,
             onDismiss = { showExportChooser = false },
-            onExportCurrent = {
-                pendingExportIds = listOf(selected.id)
+            onExport = { all, password ->
+                pendingExportIds = if (all) null else listOf(selected.id)
+                pendingPassword = password
                 showExportChooser = false
-                exportLauncher.launch("timeline-${selected.name}.json")
-            },
-            onExportAll = {
-                pendingExportIds = null
-                showExportChooser = false
-                exportLauncher.launch("timeline-all.json")
+                val name = if (all) "timeline-all" else "timeline-${selected.name}"
+                if (password == null) zipLauncher.launch("$name.zip") else protectedLauncher.launch("$name.timeline")
             },
         )
     }
 
-    importFile?.let { file ->
-        val hasConflict = file.timelines.any { bundle -> timelines.any { it.id == bundle.id } }
+    protectedFile?.takeIf { !locked }?.let { (uri, wrong) ->
+        ImportPasswordDialog(wrong, onDismiss = { protectedFile = null }, onOpen = { openBundle(uri, it) })
+    }
+
+    importing?.takeIf { !locked }?.let { bundle ->
         ImportPreviewDialog(
-            file = file,
-            hasConflict = hasConflict,
-            onDismiss = { importFile = null },
+            file = bundle.file,
+            hasConflict = bundle.file.timelines.any { inFile -> timelines.any { it.id == inFile.id } },
+            onDismiss = { importing = null },
             onImport = { conflict ->
-                onImport(file, conflict)
-                importFile = null
-                // Bundles don't carry photos, so say so when one is not on this phone (F72).
-                val missing = TimelineBundle.uploadedPhotos(file).any { !imageStore.exists(it) }
-                Toast.makeText(
-                    context,
-                    if (missing) R.string.bg_missing_import else R.string.import_done,
-                    if (missing) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
-                ).show()
+                importing = null
+                scope.launch {
+                    working = true
+                    val result = try { actions.onImport(bundle, conflict) } finally { working = false }
+                    when (result) {
+                        ImportResult.Done -> toast(R.string.import_done)
+                        ImportResult.DoneWithoutPhotos -> toast(R.string.bg_missing_import, Toast.LENGTH_LONG)
+                        ImportResult.Failed -> toast(R.string.import_not_done, Toast.LENGTH_LONG)
+                    }
+                }
             },
         )
     }
+
+    if (working && !locked) WorkingDialog()
 }
 
+/** Picks the timeline to put next to the open one (F124). */
 @Composable
-private fun ExportChooserDialog(
-    currentName: String,
+private fun CompareDialog(
+    current: Timeline,
+    others: List<Timeline>,
+    chosen: String?,
     onDismiss: () -> Unit,
-    onExportCurrent: () -> Unit,
-    onExportAll: () -> Unit,
+    onPick: (String) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.export)) },
-        text = { Text(stringResource(R.string.export_warning)) },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onExportCurrent) {
-                    Text(stringResource(R.string.export_this, currentName))
-                }
-                TextButton(onClick = onExportAll) { Text(stringResource(R.string.export_all)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    )
-}
-
-@Composable
-private fun ImportPreviewDialog(
-    file: BundleFile,
-    hasConflict: Boolean,
-    onDismiss: () -> Unit,
-    onImport: (ImportConflict) -> Unit,
-) {
-    val preview = remember(file) { TimelineBundle.preview(file) }
-    val range = when {
-        preview.earliest == null || preview.latest == null -> null
-        else -> "${preview.earliest.formatted("dMMMyyyy")} – ${preview.latest.formatted("dMMMyyyy")}"
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.import_preview_title)) },
+        title = { Text(stringResource(R.string.compare_pick, current.name)) },
         text = {
-            androidx.compose.foundation.layout.Column {
-                Text(preview.timelineNames.joinToString(", ").ifBlank { "—" })
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.import_card_count, preview.cardCount),
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                )
-                range?.let {
-                    Spacer(Modifier.height(2.dp))
-                    Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                }
-                if (hasConflict) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(R.string.import_conflict),
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hasConflict) {
-                    TextButton(onClick = { onImport(ImportConflict.KeepBoth) }) {
-                        Text(stringResource(R.string.import_keep_both))
-                    }
-                    TextButton(onClick = { onImport(ImportConflict.Replace) }) {
-                        Text(stringResource(R.string.import_replace))
-                    }
-                } else {
-                    TextButton(onClick = { onImport(ImportConflict.KeepBoth) }) {
-                        Text(stringResource(R.string.import_bundle))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (others.isEmpty()) Text(stringResource(R.string.compare_none))
+                others.forEach { other ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                            .selectable(selected = other.id == chosen, role = Role.RadioButton) { onPick(other.id) }
+                            .heightIn(min = 56.dp),
+                    ) {
+                        RadioButton(selected = other.id == chosen, onClick = null)
+                        Text(other.name, Modifier.padding(start = 16.dp))
                     }
                 }
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -542,7 +762,7 @@ private fun ImportPreviewDialog(
 private fun LightPreview() {
     val india = IndiaTimeline.timeline()
     TimelineTheme(dark = false) {
-        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, { "" }, { _, _ -> }, ThemeMode.Light, {})
+        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, Library(), LibraryActions(), ThemeMode.Light, {})
     }
 }
 
@@ -551,6 +771,6 @@ private fun LightPreview() {
 private fun DarkPreview() {
     val india = IndiaTimeline.timeline()
     TimelineTheme(dark = true) {
-        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, { "" }, { _, _ -> }, ThemeMode.Dark, {})
+        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, Library(), LibraryActions(), ThemeMode.Dark, {})
     }
 }

@@ -1,11 +1,13 @@
 package io.github.toaakash.timeline.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.toaakash.timeline.R
+import io.github.toaakash.timeline.timeline.CardFilter
+import io.github.toaakash.timeline.timeline.Person
 import io.github.toaakash.timeline.timeline.TimelineBackground
 import io.github.toaakash.timeline.timeline.WeatherNow
 import io.github.toaakash.timeline.timeline.ZoomView
@@ -118,38 +124,42 @@ private val ZoomView.label: Int
         ZoomView.MultiYear -> R.string.zoom_decade
     }
 
-/** The app's two tabs with the add button between them. */
+/** The app's four tabs with the add button in the middle. On the Journal tab it adds an entry. */
 @Composable
 fun BottomTabs(selected: HomeTab, onSelect: (HomeTab) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     GlassPill(modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxWidth().selectableGroup().padding(6.dp),
         ) {
             HomeTab.entries.forEachIndexed { index, tab ->
-                if (index == 1) {
+                if (index == HomeTab.entries.size / 2) {
                     FloatingActionButton(
                         onClick = onAdd,
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
-                    ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_card)) }
+                    ) {
+                        val label = if (selected == HomeTab.Journal) R.string.journal_new else R.string.add_card
+                        Icon(painterResource(R.drawable.ic_add), stringResource(label))
+                    }
                 }
                 val on = tab == selected
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier.weight(1f).clip(CircleShape)
-                        .then(if (on) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                val shape = RoundedCornerShape(20.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    modifier = Modifier.weight(1f).clip(shape)
+                        .then(if (on) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(tab) })
-                        .heightIn(min = 52.dp).padding(horizontal = 10.dp),
+                        .heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 6.dp),
                 ) {
                     Icon(painterResource(tab.icon), contentDescription = null, modifier = Modifier.size(20.dp))
                     Text(
                         text = stringResource(tab.title),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -191,6 +201,64 @@ fun NowButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         ) {
             Icon(painterResource(R.drawable.ic_today), contentDescription = null, modifier = Modifier.size(18.dp))
             Text(stringResource(R.string.now), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Says that a filter is on, what it shows and how much, with a way to change it or turn it off (F92). */
+@Composable
+internal fun ActiveFilterBar(
+    filter: CardFilter,
+    people: List<Person>,
+    count: Int,
+    onEdit: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    StatusBar(
+        icon = R.drawable.ic_filter,
+        text = stringResource(R.string.filter_active, filter.summary(people), pluralText(R.plurals.card_count, count)),
+        onClick = onEdit,
+        close = stringResource(R.string.filter_clear),
+        onClose = onClear,
+        modifier = modifier,
+    )
+}
+
+/** The two timelines being compared, each on its own side (F124). */
+@Composable
+internal fun CompareBar(left: String, right: String, onChange: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier) {
+    StatusBar(
+        icon = R.drawable.ic_compare,
+        text = "$left  |  $right",
+        onClick = onChange,
+        close = stringResource(R.string.compare_stop),
+        onClose = onStop,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun StatusBar(
+    @DrawableRes icon: Int,
+    text: String,
+    onClick: () -> Unit,
+    close: String,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    GlassPill(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onClick)
+                    .heightIn(min = 48.dp).padding(start = 16.dp),
+            ) {
+                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), close) }
         }
     }
 }

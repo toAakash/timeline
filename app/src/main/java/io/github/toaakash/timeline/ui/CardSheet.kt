@@ -1,6 +1,8 @@
 package io.github.toaakash.timeline.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -24,15 +26,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +71,9 @@ import androidx.compose.ui.util.lerp
 import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.CardWeather
+import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.nextReturn
+import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.launch
@@ -89,6 +92,12 @@ fun CardSheet(
     onAddHere: () -> Unit,
     onEdit: () -> Unit,
     onWeather: ((CardWeather?) -> Unit)?,
+    linked: List<Card> = emptyList(),
+    people: List<Person> = emptyList(),
+    onOpenCard: (Card) -> Unit = {},
+    onOpenPerson: (Person) -> Unit = {},
+    onShowOnTimeline: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     val dark = isDarkSurface
     val glass = LocalGlass.current
@@ -154,19 +163,7 @@ fun CardSheet(
                     .padding(24.dp),
             ) {
                 if (card.images.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        itemsIndexed(card.images, key = { _, name -> name }) { index, name ->
-                            CardImage(
-                                name = name,
-                                maxEdgePx = GALLERY_EDGE_PX,
-                                contentDescription = stringResource(R.string.card_photo, index + 1, card.images.size),
-                                modifier = Modifier
-                                    .width(if (card.images.size == 1) 280.dp else 230.dp)
-                                    .height(170.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                            )
-                        }
-                    }
+                    PhotoStrip(card.images)
                     Spacer(Modifier.height(16.dp))
                 }
 
@@ -199,6 +196,7 @@ fun CardSheet(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                CardTiming(card)
 
                 Spacer(Modifier.height(16.dp))
 
@@ -260,6 +258,36 @@ fun CardSheet(
                     }
                 }
 
+                if (card.voiceNotes.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(stringResource(R.string.voice_notes), style = MaterialTheme.typography.labelLarge)
+                    VoiceNoteList(card.voiceNotes)
+                }
+
+                if (people.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(stringResource(R.string.people), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        people.forEach { person ->
+                            AssistChip(onClick = { onOpenPerson(person) }, label = { Text(person.label()) })
+                        }
+                    }
+                }
+
+                if (linked.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(stringResource(R.string.linked_cards), style = MaterialTheme.typography.labelLarge)
+                    linked.forEach { other ->
+                        TextButton(onClick = { onOpenCard(other) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            SmallIcon(R.drawable.ic_link, null)
+                            Text(
+                                text = listOfNotNull(other.emoji, other.title, "·", other.dateText()).joinToString(" "),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+
                 onWeather?.let {
                     Spacer(Modifier.height(20.dp))
                     WeatherChoices(selected = card.weather, onSelect = it)
@@ -267,38 +295,50 @@ fun CardSheet(
 
                 Spacer(Modifier.height(20.dp))
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = onEdit,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_edit),
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
-                        )
-                        Text(stringResource(R.string.edit))
-                    }
-                    TextButton(
-                        onClick = onAddHere,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_add),
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
-                        )
-                        Text(stringResource(R.string.add_here))
-                    }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SheetAction(R.drawable.ic_edit, R.string.edit, onEdit)
+                    SheetAction(R.drawable.ic_add, R.string.add_here, onAddHere)
+                    SheetAction(R.drawable.ic_timeline, R.string.show_on_timeline, onShowOnTimeline)
+                    SheetAction(R.drawable.ic_delete, R.string.delete, onDelete)
                 }
             }
         }
     }
 }
 
-private const val GALLERY_EDGE_PX = 768
 private const val GROW_MILLIS = 380
 private const val SHRINK_MILLIS = 220
+
+@Composable
+private fun SheetAction(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+        Text(stringResource(label))
+    }
+}
+
+/** When the card comes back and when it reminds, if it does. */
+@Composable
+private fun CardTiming(card: Card) {
+    val today = LocalDate.now()
+    card.nextReturn(today)?.let { next ->
+        val text = listOfNotNull(next.start.label(), next.returnLabel(today)).joinToString(" · ")
+        TimingLine(R.drawable.ic_repeat, stringResource(R.string.next_return, text))
+    }
+    card.reminder?.let { TimingLine(R.drawable.ic_bell, it.label()) }
+}
+
+@Composable
+private fun TimingLine(@DrawableRes icon: Int, text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 6.dp),
+    ) {
+        SmallIcon(icon, null)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 /** The weather on the card's day. Tapping the chosen one again takes it off (F68). */
 @Composable

@@ -39,12 +39,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.JournalEntry
 import io.github.toaakash.timeline.timeline.RelativeTime
 import io.github.toaakash.timeline.timeline.RelativeUnit
 import io.github.toaakash.timeline.timeline.buildMemories
 import io.github.toaakash.timeline.timeline.firstDay
 import io.github.toaakash.timeline.timeline.lastDay
+import io.github.toaakash.timeline.timeline.onThisDay
 import io.github.toaakash.timeline.timeline.relativeTime
+import io.github.toaakash.timeline.timeline.returnsBetween
 import java.time.LocalDate
 import kotlin.random.Random
 
@@ -52,7 +55,8 @@ private enum class When { Now, Past, Future }
 
 /**
  * The Memories tab: what is happening now, the cards coming up next and the ones just gone by, and a
- * few random ones from further back. Shuffle draws a fresh set of random memories.
+ * few random ones from further back. Shuffle draws a fresh set of random memories. "On this day" comes
+ * first, with cards and journal entries from today's date in earlier years (F82).
  */
 @Composable
 fun MemoriesScreen(
@@ -60,11 +64,18 @@ fun MemoriesScreen(
     today: LocalDate,
     onCardClick: (Card) -> Unit,
     modifier: Modifier = Modifier,
+    entries: List<JournalEntry> = emptyList(),
+    onEntryClick: (JournalEntry) -> Unit = {},
 ) {
     var seed by rememberSaveable { mutableIntStateOf(Random.nextInt()) }
-    val memories = remember(cards, today, seed) { buildMemories(cards, today, Random(seed)) }
+    val memories = remember(cards, today, seed) {
+        // Birthdays and other yearly cards count on their next and latest return, not only the first day.
+        val around = cards.flatMap { listOf(it) + it.returnsBetween(today.minusYears(1).plusDays(1), today.plusYears(1)) }
+        buildMemories(around, today, Random(seed))
+    }
+    val onThisDay = remember(cards, entries, today) { onThisDay(cards, entries, today) }
 
-    if (cards.isEmpty()) {
+    if (cards.isEmpty() && onThisDay.isEmpty) {
         Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(text = stringResource(R.string.memories_empty), textAlign = TextAlign.Center)
         }
@@ -76,22 +87,28 @@ fun MemoriesScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (!onThisDay.isEmpty) {
+            item(key = "day-header") { SectionHeader(stringResource(R.string.on_this_day)) }
+            items(onThisDay.cards, key = { "day-${it.key}" }) { MemoryItem(it, today, When.Past, onCardClick) }
+            items(onThisDay.entries, key = { "entry-${it.id}" }) { entry -> EntryRow(entry, onClick = { onEntryClick(entry) }) }
+        }
+
         if (memories.happeningNow.isNotEmpty()) {
             item(key = "now-header") { SectionHeader(stringResource(R.string.memories_now)) }
-            items(memories.happeningNow, key = { "now-${it.id}" }) { MemoryItem(it, today, When.Now, onCardClick) }
+            items(memories.happeningNow, key = { "now-${it.key}" }) { MemoryItem(it, today, When.Now, onCardClick) }
         }
 
         item(key = "upcoming-header") { SectionHeader(stringResource(R.string.memories_upcoming)) }
         if (memories.upcoming.isEmpty()) {
             item(key = "upcoming-empty") { EmptyNote(stringResource(R.string.memories_nothing_upcoming)) }
         }
-        items(memories.upcoming, key = { "upcoming-${it.id}" }) { MemoryItem(it, today, When.Future, onCardClick) }
+        items(memories.upcoming, key = { "upcoming-${it.key}" }) { MemoryItem(it, today, When.Future, onCardClick) }
 
         item(key = "recent-header") { SectionHeader(stringResource(R.string.memories_recent)) }
         if (memories.recent.isEmpty()) {
             item(key = "recent-empty") { EmptyNote(stringResource(R.string.memories_nothing_recent)) }
         }
-        items(memories.recent, key = { "recent-${it.id}" }) { MemoryItem(it, today, When.Past, onCardClick) }
+        items(memories.recent, key = { "recent-${it.key}" }) { MemoryItem(it, today, When.Past, onCardClick) }
 
         if (memories.random.isNotEmpty()) {
             item(key = "random-header") {
@@ -106,7 +123,7 @@ fun MemoriesScreen(
                     }
                 }
             }
-            items(memories.random, key = { "random-${it.id}" }) { MemoryItem(it, today, When.Past, onCardClick) }
+            items(memories.random, key = { "random-${it.key}" }) { MemoryItem(it, today, When.Past, onCardClick) }
         }
     }
 }
@@ -183,7 +200,7 @@ private fun MemoryItem(card: Card, today: LocalDate, timing: When, onClick: (Car
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(text = relative, style = MaterialTheme.typography.labelMedium, color = accent)
+                Text(text = listOfNotNull(card.returnLabel(today), relative).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = accent)
             }
         }
     }

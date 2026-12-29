@@ -17,18 +17,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Card photos, kept in the app's private storage (N5). A picked photo is copied in once,
+ * Card and journal photos, kept in the app's private storage (N5). A picked photo is copied in once,
  * downscaled and re-encoded as JPEG, and from then on a card refers to it by file name only, so it
  * keeps working if the original is deleted from the gallery.
  */
-class ImageStore(context: Context) {
+class ImageStore(context: Context) : MediaStore {
     private val appContext = context.applicationContext
-    private val dir = File(appContext.filesDir, "images")
+    override val dir = File(appContext.filesDir, "images")
 
-    fun file(name: String): File = File(dir, File(name).name)
-
-    fun delete(name: String) {
-        file(name).delete()
+    override fun delete(name: String) {
+        super.delete(name)
         cache.evictAll()
     }
 
@@ -93,8 +91,6 @@ class ImageStore(context: Context) {
             tintOf(pixels)
         }.getOrNull()
     }
-
-    fun exists(name: String): Boolean = file(name).isFile
 
     private fun importBlocking(uri: Uri): String? = decodeUri(uri, STORED_MAX_EDGE)?.let(::saveJpeg)
 

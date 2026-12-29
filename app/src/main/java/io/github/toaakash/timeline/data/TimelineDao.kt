@@ -29,11 +29,24 @@ interface TimelineDao {
     @Query("DELETE FROM timelines WHERE id = :id")
     suspend fun deleteTimeline(id: String)
 
-    @Query("SELECT * FROM cards WHERE timelineId = :timelineId ORDER BY startEpochDay")
+    @Query("SELECT * FROM cards WHERE timelineId = :timelineId AND deletedAt IS NULL ORDER BY startEpochDay")
     fun observeCards(timelineId: String): Flow<List<CardEntity>>
 
-    @Query("SELECT * FROM cards WHERE timelineId = :timelineId ORDER BY startEpochDay")
+    @Query("SELECT * FROM cards WHERE timelineId = :timelineId AND deletedAt IS NULL ORDER BY startEpochDay")
     suspend fun cardsOnce(timelineId: String): List<CardEntity>
+
+    /** Every card of every timeline, the trash included. */
+    @Query("SELECT * FROM cards ORDER BY startEpochDay")
+    fun observeEveryCard(): Flow<List<CardEntity>>
+
+    @Query("SELECT * FROM cards ORDER BY startEpochDay")
+    suspend fun everyCardOnce(): List<CardEntity>
+
+    @Query("UPDATE cards SET deletedAt = :deletedAt WHERE id = :id")
+    suspend fun setCardDeleted(id: Long, deletedAt: Long?)
+
+    @Query("DELETE FROM cards WHERE deletedAt IS NOT NULL AND deletedAt < :before")
+    suspend fun purgeCards(before: Long)
 
     @Insert
     suspend fun insertCard(card: CardEntity): Long
@@ -44,11 +57,67 @@ interface TimelineDao {
     @Update
     suspend fun updateCard(card: CardEntity)
 
+    @Update
+    suspend fun updateCards(cards: List<CardEntity>)
+
     @Query("DELETE FROM cards WHERE id = :id")
     suspend fun deleteCard(id: Long)
 
     @Query("UPDATE cards SET timelineId = :newTimelineId WHERE id = :cardId")
     suspend fun moveCard(cardId: Long, newTimelineId: String)
+
+    /** Every journal entry, the trash included, newest day first. */
+    @Query("SELECT * FROM journal_entries ORDER BY epochDay DESC, createdAt DESC")
+    fun observeEveryEntry(): Flow<List<JournalEntryEntity>>
+
+    @Query("SELECT * FROM journal_entries ORDER BY epochDay DESC, createdAt DESC")
+    suspend fun everyEntryOnce(): List<JournalEntryEntity>
+
+    @Upsert
+    suspend fun upsertEntry(entry: JournalEntryEntity)
+
+    @Upsert
+    suspend fun upsertEntries(entries: List<JournalEntryEntity>)
+
+    @Query("UPDATE journal_entries SET deletedAt = :deletedAt WHERE id = :id")
+    suspend fun setEntryDeleted(id: Long, deletedAt: Long?)
+
+    @Query("DELETE FROM journal_entries WHERE id = :id")
+    suspend fun deleteEntry(id: Long)
+
+    @Query("DELETE FROM journal_entries WHERE deletedAt IS NOT NULL AND deletedAt < :before")
+    suspend fun purgeEntries(before: Long)
+
+    @Query("SELECT * FROM people ORDER BY name COLLATE NOCASE")
+    fun observePeople(): Flow<List<PersonEntity>>
+
+    @Query("SELECT * FROM people ORDER BY name COLLATE NOCASE")
+    suspend fun peopleOnce(): List<PersonEntity>
+
+    @Upsert
+    suspend fun upsertPeople(people: List<PersonEntity>)
+
+    @Query("DELETE FROM people WHERE uid = :uid")
+    suspend fun deletePersonRow(uid: String)
+
+    /** Forgets a person and saves the [cards] that no longer mention them. */
+    @Transaction
+    suspend fun removePerson(uid: String, cards: List<CardEntity>) {
+        updateCards(cards)
+        deletePersonRow(uid)
+    }
+
+    @Query("SELECT * FROM saved_filters ORDER BY id")
+    fun observeFilters(): Flow<List<SavedFilterEntity>>
+
+    @Query("SELECT * FROM saved_filters ORDER BY id")
+    suspend fun filtersOnce(): List<SavedFilterEntity>
+
+    @Upsert
+    suspend fun upsertFilters(filters: List<SavedFilterEntity>)
+
+    @Query("DELETE FROM saved_filters WHERE id = :id")
+    suspend fun deleteFilter(id: Long)
 
     @Query("SELECT * FROM homes WHERE timelineId = :timelineId ORDER BY startEpochDay, id")
     fun observeHomes(timelineId: String): Flow<List<HomeEntity>>
@@ -98,6 +167,9 @@ interface TimelineDao {
     @Query("SELECT * FROM background_photos ORDER BY addedAt")
     fun observePhotos(): Flow<List<BackgroundPhotoEntity>>
 
+    @Query("SELECT * FROM background_photos ORDER BY addedAt")
+    suspend fun photosOnce(): List<BackgroundPhotoEntity>
+
     @Upsert
     suspend fun upsertPhoto(photo: BackgroundPhotoEntity)
 
@@ -114,21 +186,32 @@ interface TimelineDao {
 
     /**
      * Applies an import in one transaction so a failure leaves the database untouched (F25).
-     * Timelines in [replaceIds] are deleted first (cascading to all they hold), then everything in
+     * Timelines in [ImportRows.replaceIds] are deleted first (cascading to all they hold), then everything in
      * the import is inserted.
      */
     @Transaction
-    suspend fun importAll(
-        timelines: List<TimelineEntity>,
-        cards: List<CardEntity>,
-        homes: List<HomeEntity>,
-        ranges: List<BackgroundRangeEntity>,
-        replaceIds: List<String>,
-    ) {
-        replaceIds.forEach { deleteTimeline(it) }
-        timelines.forEach { upsertTimeline(it) }
-        insertCards(cards)
-        insertHomes(homes)
-        insertRanges(ranges)
+    suspend fun importAll(rows: ImportRows) {
+        rows.replaceIds.forEach { deleteTimeline(it) }
+        rows.timelines.forEach { upsertTimeline(it) }
+        insertCards(rows.cards)
+        insertHomes(rows.homes)
+        insertRanges(rows.ranges)
+        rows.photos.forEach { upsertPhoto(it) }
+        upsertPeople(rows.people)
+        upsertEntries(rows.entries)
+        upsertFilters(rows.filters)
     }
 }
+
+/** Everything an import writes. */
+data class ImportRows(
+    val replaceIds: List<String> = emptyList(),
+    val timelines: List<TimelineEntity> = emptyList(),
+    val cards: List<CardEntity> = emptyList(),
+    val homes: List<HomeEntity> = emptyList(),
+    val ranges: List<BackgroundRangeEntity> = emptyList(),
+    val photos: List<BackgroundPhotoEntity> = emptyList(),
+    val people: List<PersonEntity> = emptyList(),
+    val entries: List<JournalEntryEntity> = emptyList(),
+    val filters: List<SavedFilterEntity> = emptyList(),
+)

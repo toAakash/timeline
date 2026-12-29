@@ -55,6 +55,8 @@ fun SidePanel(
     onOpenHomes: () -> Unit,
     movingWeather: Boolean,
     onMovingWeatherChange: (Boolean) -> Unit,
+    onCompare: () -> Unit,
+    onOpenScreen: (Screen) -> Unit,
 ) {
     val isOpen = drawerState.targetValue == DrawerValue.Open
     ModalDrawerSheet(
@@ -75,12 +77,18 @@ fun SidePanel(
                     }
                 }
                 AddTimelineRow(onClick = onAddTimeline)
+                ActionRow(R.drawable.ic_compare, stringResource(R.string.compare), onCompare)
+                ActionRow(R.drawable.ic_person, stringResource(R.string.people)) { onOpenScreen(Screen.People) }
+                ActionRow(R.drawable.ic_review, stringResource(R.string.year_review)) { onOpenScreen(Screen.YearReview) }
+                ActionRow(R.drawable.ic_delete, stringResource(R.string.trash)) { onOpenScreen(Screen.Trash) }
             }
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 24.dp))
             Column(Modifier.slideIn(isOpen, order = 1)) {
-                Heading(stringResource(R.string.backup))
+                Heading(stringResource(R.string.backup_and_privacy))
                 ActionRow(R.drawable.ic_export, stringResource(R.string.export), onExport)
                 ActionRow(R.drawable.ic_import, stringResource(R.string.import_bundle), onImport)
+                ActionRow(R.drawable.ic_backup, stringResource(R.string.auto_backup)) { onOpenScreen(Screen.AutoBackup) }
+                ActionRow(R.drawable.ic_lock, stringResource(R.string.app_lock)) { onOpenScreen(Screen.AppLock) }
             }
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 24.dp))
             Column(Modifier.slideIn(isOpen, order = 1)) {

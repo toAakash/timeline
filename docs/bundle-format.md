@@ -1,27 +1,45 @@
 # Timeline bundle format
 
-A **bundle** is how Timeline exports and imports data (F22–F27). It is a single UTF-8 JSON
-document holding whole timelines and their cards. The format is published here so that other
-tools can read and write it (D5). There is no encryption: anyone holding a bundle can read
-everything in it (N7).
+A **bundle** is how Timeline exports and imports data (F22–F27, F104). The format is published here so
+that other tools can read and write it (D5).
+
+Since version 3 a bundle is a **zip file**:
+
+| Entry | Content |
+| --- | --- |
+| `timeline.json` | The UTF-8 JSON document described below. It comes first. |
+| `images/<name>` | Photos of cards and journal entries, and uploaded backgrounds. |
+| `audio/<name>` | Voice notes, AAC in `.m4a` files. |
+
+The JSON names the photos and voice notes it uses. A name may only have letters, digits, `-` and `_`, then a dot and an extension of up to 5 letters or digits. A file that is missing from the zip is left off its card. Versions 1 and 2 were the JSON document alone, without a zip, and still import.
+
+Without a password, anyone holding a bundle can read everything in it (N7). See Password protection.
 
 ## Top level
 
 ```json
 {
   "format": "timeline-bundle",
-  "version": 2,
+  "version": 3,
   "exportedAt": 1764547200000,
-  "timelines": [ /* BundleTimeline… */ ]
+  "timelines": [ /* BundleTimeline… */ ],
+  "people": [ /* BundlePerson… */ ],
+  "journal": [ /* BundleJournalEntry… */ ],
+  "savedFilters": [ /* BundleFilter… */ ],
+  "backgroundPhotos": [ /* BundleBackgroundPhoto… */ ]
 }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `format` | string | Always `"timeline-bundle"`. A reader must reject anything else. |
-| `version` | integer | Schema version, currently `2`. Version 1 has no backgrounds, homes or card weather, and still imports. A reader should reject a bundle whose `version` is greater than the one it understands. |
+| `version` | integer | Schema version, currently `3`. Version 1 has no backgrounds, homes or card weather, and still imports. A reader should reject a bundle whose `version` is greater than the one it understands. |
 | `exportedAt` | integer | When the bundle was written, in Unix epoch milliseconds. Informational. |
 | `timelines` | array | The exported timelines, in order. |
+| `people` | array | Since version 3. People on the exported cards, or everyone when all timelines are exported. |
+| `journal` | array | Since version 3. Only filled when all timelines are exported (F105). |
+| `savedFilters` | array | Since version 3. Only filled when all timelines are exported. |
+| `backgroundPhotos` | array | Since version 3. The uploaded backgrounds in use, with their colours. |
 
 ## `BundleTimeline`
 
@@ -57,7 +75,7 @@ everything in it (N7).
 
 ### Backgrounds
 
-A background is `default`, `preset:<id>` for a picture that ships with the app, or `custom:<file>` for an uploaded photo. **Uploaded photos are not in the bundle.** If the file is not on the phone, the app shows the default background and says so. Unknown values read back as `default`.
+A background is `default`, `preset:<id>` for a picture that ships with the app, or `custom:<file>` for an uploaded photo. Since version 3 the photo is in the zip. If it is neither there nor on the phone, the app shows the default background and says so. Unknown values read back as `default`.
 
 ## `BundleCard`
 
@@ -76,7 +94,15 @@ A background is `default`, `preset:<id>` for a picture that ships with the app, 
   "emoji": "🇮🇳",
   "timeMinuteOfDay": null,
   "createdAt": 0,
-  "weather": null
+  "weather": null,
+  "uid": "3f0c6a52-6c1e-4d0f-9a53-0d1f6f0f2b11",
+  "repeatsYearly": false,
+  "reminderDaysBefore": 1,
+  "reminderMinuteOfDay": 540,
+  "links": [],
+  "people": [],
+  "images": ["7d9e.jpg"],
+  "voiceNotes": []
 }
 ```
 
@@ -87,7 +113,7 @@ A background is `default`, `preset:<id>` for a picture that ships with the app, 
 | `startPrecision` | string | One of `Day`, `Week`, `Month`, `Year`. The precision the start is pinned at. |
 | `endEpochDay` | integer or null | End date of a range, or null for a point card. |
 | `endPrecision` | string or null | Precision of the end date, or null. |
-| `type` | string | One of `Thought`, `Event`, `Phase`, `Milestone`. Unknown values read back as `Event`. |
+| `type` | string | One of `Thought`, `Event`, `Phase`, `Milestone`, and since version 3 `Birthday`, `Anniversary`. Unknown values read back as `Event`. |
 | `importance` | integer | 1 (minor) to 5 (life event); clamped to that range on import. |
 | `notes` | string or null | Optional free text. |
 | `color` | string | One of `Default`, `Red`, `Orange`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`. Unknown values read back as `Default`. |
@@ -97,6 +123,21 @@ A background is `default`, `preset:<id>` for a picture that ships with the app, 
 | `createdAt` | integer | When the card was created, in Unix epoch milliseconds; 0 if unknown. |
 | `weather` | string or null | Since version 2. One of `Sunny`, `Cloudy`, `Rain`, `Storm`, `Snow`, `Fog`, `Windy`. Only for a card pinned to a single day; dropped from any other card. |
 
+| `uid` | string | Since version 3. Stays the same through an export, so that links work. A card that is already on the phone gets a new one, and links in the file follow it. |
+| `repeatsYearly` | boolean | Since version 3. Only for a card pinned to a single day. |
+| `reminderDaysBefore`, `reminderMinuteOfDay` | integer or null | Since version 3. Both or neither: days before the card's day, and the clock time as minutes past midnight. Only for a card pinned to a single day. |
+| `links` | array of string | Since version 3. `uid`s of linked cards. A link counts for both cards, whichever holds it. |
+| `people` | array of string | Since version 3. `uid`s of people. |
+| `images` | array of string | Since version 3. Names under `images/`. The first is the card's preview. |
+| `voiceNotes` | array of string | Since version 3. Names under `audio/`. |
+
+## Other objects, since version 3
+
+- **`BundlePerson`**: `uid`, `name`, and `emoji` and `note`, which can be null.
+- **`BundleJournalEntry`**: `uid`, `epochDay`, `text`, `mood` (`Great`, `Good`, `Okay`, `Low`, `Awful` or null), `prompt` (the question it answers, or null), `images`, `voiceNotes`, `createdAt` and `updatedAt`.
+- **`BundleFilter`**: `name`, and `filter`, a string that holds the filter as JSON. One that can't be read is skipped.
+- **`BundleBackgroundPhoto`**: `file` (a name under `images/`), `light`, `panel` and `accent`, the colours worked out from the photo.
+
 ## Dates
 
 All dates are plain calendar dates expressed as **epoch days** and do not carry a time zone
@@ -105,5 +146,19 @@ All dates are plain calendar dates expressed as **epoch days** and do not carry 
 
 ## Round-trip guarantee
 
-Exporting and importing a bundle preserves every field above (F26). Card images and uploaded background photos are not included. Card ids are **not** part of
-the format; the app assigns fresh ids on import.
+Exporting and importing a bundle preserves every field above, the photos and the voice notes (F26). Photos and voice notes get new file names on import. The database ids of cards are **not** part of the format; the app assigns fresh ones. The trash is never exported.
+
+## Password protection
+
+A protected backup (F112, `.timeline`) is the zip above, encrypted. Numbers are big-endian.
+
+| Bytes | Content |
+| --- | --- |
+| 8 | `TLBACKUP` in ASCII |
+| 1 | Version, `1` |
+| 4 | PBKDF2 iterations, `310000` when written by the app |
+| 16 | Salt |
+| 7 | Nonce prefix |
+| rest | The pieces |
+
+The key is PBKDF2 with HMAC-SHA256 over the password in UTF-8 and the salt, 256 bits long. The zip is cut into pieces of 65,536 bytes, and only the last may be shorter. Each piece is sealed with AES-256-GCM and followed by its 16-byte tag. The 12-byte nonce is the prefix, then the piece number from 0 in 4 bytes, then 1 for the last piece or 0 for any other. The 36 header bytes above are the additional authenticated data of every piece.

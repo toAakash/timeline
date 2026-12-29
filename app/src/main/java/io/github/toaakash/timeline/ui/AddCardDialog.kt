@@ -1,18 +1,7 @@
 package io.github.toaakash.timeline.ui
 
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,11 +49,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.toaakash.timeline.R
+import io.github.toaakash.timeline.data.minuteOfDay
+import io.github.toaakash.timeline.data.reminderOf
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.CardColor
 import io.github.toaakash.timeline.timeline.CardType
 import io.github.toaakash.timeline.timeline.DatePoint
 import io.github.toaakash.timeline.timeline.DatePrecision
+import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.Reminder
+import io.github.toaakash.timeline.timeline.linkedCards
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -77,7 +72,10 @@ import java.time.ZoneOffset
  *
  * The first photo is the card's preview. Photos added here are copied into the image store at
  * once, so cancelling removes the ones added in this session, and saving removes the ones the
- * user took off the card.
+ * user took off the card. Voice notes work the same way.
+ *
+ * [draft] fills in a new card, such as one made from a journal entry. Its files belong to it alone.
+ * [allCards] and [people] are what the card can be linked to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,48 +85,59 @@ fun AddCardDialog(
     onDismiss: () -> Unit,
     onConfirm: (Card) -> Unit,
     existing: Card? = null,
+    draft: Card? = null,
+    allCards: List<Card> = emptyList(),
+    people: List<Person> = emptyList(),
+    onAddPerson: (Person) -> Unit = {},
 ) {
-    var title by rememberSaveable { mutableStateOf(existing?.title ?: "") }
-    var notes by rememberSaveable { mutableStateOf(existing?.notes ?: "") }
-    var tagsText by rememberSaveable { mutableStateOf(existing?.tags?.joinToString(", ") ?: "") }
-    var emoji by rememberSaveable { mutableStateOf(existing?.emoji ?: "") }
-    var type by rememberSaveable { mutableStateOf(existing?.type ?: CardType.Event) }
-    var color by rememberSaveable { mutableStateOf(existing?.color ?: CardColor.Default) }
-    var importance by rememberSaveable { mutableIntStateOf(existing?.importance ?: Card.DEFAULT_IMPORTANCE) }
+    // What the fields start from: the card being edited, or the filled-in new one.
+    val source = existing ?: draft
+    var title by rememberSaveable { mutableStateOf(source?.title ?: "") }
+    var notes by rememberSaveable { mutableStateOf(source?.notes ?: "") }
+    var tagsText by rememberSaveable { mutableStateOf(source?.tags?.joinToString(", ") ?: "") }
+    var emoji by rememberSaveable { mutableStateOf(source?.emoji ?: "") }
+    var type by rememberSaveable { mutableStateOf(source?.type ?: CardType.Event) }
+    var color by rememberSaveable { mutableStateOf(source?.color ?: CardColor.Default) }
+    var importance by rememberSaveable { mutableIntStateOf(source?.importance ?: Card.DEFAULT_IMPORTANCE) }
     var startEpochDay by rememberSaveable {
-        mutableLongStateOf((existing?.start?.date ?: initialDate).toEpochDay())
+        mutableLongStateOf((source?.start?.date ?: initialDate).toEpochDay())
     }
-    var startPrecision by rememberSaveable { mutableStateOf(existing?.start?.precision ?: DatePrecision.Day) }
-    var isRange by rememberSaveable { mutableStateOf(existing?.isRange ?: false) }
+    var startPrecision by rememberSaveable { mutableStateOf(source?.start?.precision ?: DatePrecision.Day) }
+    var isRange by rememberSaveable { mutableStateOf(source?.isRange ?: false) }
     var endEpochDay by rememberSaveable {
-        mutableLongStateOf((existing?.end?.date ?: initialDate.plusYears(1)).toEpochDay())
+        mutableLongStateOf((source?.end?.date ?: initialDate.plusYears(1)).toEpochDay())
     }
-    var endPrecision by rememberSaveable { mutableStateOf(existing?.end?.precision ?: DatePrecision.Day) }
+    var endPrecision by rememberSaveable { mutableStateOf(source?.end?.precision ?: DatePrecision.Day) }
     var picking by rememberSaveable { mutableStateOf(DatePickerTarget.None) }
     val originalImages = existing?.images.orEmpty()
-    var images by rememberSaveable { mutableStateOf(ArrayList(originalImages)) }
+    var images by rememberSaveable { mutableStateOf(ArrayList(source?.images.orEmpty())) }
+
+    val originalVoice = existing?.voiceNotes.orEmpty()
+    var voice by rememberSaveable { mutableStateOf(ArrayList(source?.voiceNotes.orEmpty())) }
+    var repeats by rememberSaveable { mutableStateOf(source?.repeatsYearly ?: false) }
+    var reminderDays by rememberSaveable { mutableStateOf(source?.reminder?.daysBefore) }
+    var reminderMinute by rememberSaveable {
+        mutableIntStateOf((source?.reminder?.time ?: source?.time ?: Reminder().time).minuteOfDay)
+    }
+    var links by rememberSaveable {
+        mutableStateOf(ArrayList(source?.let { linkedCards(it, allCards) }.orEmpty().map { it.uid }))
+    }
+    var withPeople by rememberSaveable { mutableStateOf(ArrayList(source?.people.orEmpty())) }
+    var pickingLinks by rememberSaveable { mutableStateOf(false) }
+    // Photos still being copied, or a recording under way: saving now would lose them.
+    var photosBusy by remember { mutableStateOf(false) }
+    var voiceBusy by remember { mutableStateOf(false) }
 
     val start = LocalDate.ofEpochDay(startEpochDay)
     val end = LocalDate.ofEpochDay(endEpochDay)
 
-    val context = LocalContext.current
+    val isSingleDay = startPrecision == DatePrecision.Day && !isRange
+
     val store = rememberImageStore()
-    val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(Card.MAX_IMAGES),
-    ) { uris ->
-        val room = Card.MAX_IMAGES - images.size
-        scope.launch {
-            var failed = false
-            uris.take(room).forEach { uri ->
-                val name = store.import(uri)
-                if (name != null) images = ArrayList(images + name) else failed = true
-            }
-            if (failed) Toast.makeText(context, R.string.photo_failed, Toast.LENGTH_SHORT).show()
-        }
-    }
+    val audio = rememberAudioStore()
     val dismiss = {
         images.filterNot { it in originalImages }.forEach(store::delete)
+        voice.filterNot { it in originalVoice }.forEach(audio::delete)
         onDismiss()
     }
 
@@ -154,7 +163,11 @@ fun AddCardDialog(
                     CardType.entries.forEach { option ->
                         FilterChip(
                             selected = type == option,
-                            onClick = { type = option },
+                            onClick = {
+                                // Birthdays and anniversaries start out repeating. The switch below still decides.
+                                if (option.usuallyRepeats != type.usuallyRepeats) repeats = option.usuallyRepeats
+                                type = option
+                            },
                             label = { Text(stringResource(option.label)) },
                         )
                     }
@@ -203,6 +216,23 @@ fun AddCardDialog(
                     }
                 }
 
+                if (isSingleDay) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(checked = repeats, onCheckedChange = { repeats = it })
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.repeats_yearly))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    SectionLabel(stringResource(R.string.reminder))
+                    ReminderFields(
+                        daysBefore = reminderDays,
+                        minuteOfDay = reminderMinute,
+                        onDaysBefore = { reminderDays = it },
+                        onMinuteOfDay = { reminderMinute = it },
+                    )
+                }
+
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = emoji,
@@ -237,27 +267,44 @@ fun AddCardDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(images, key = { _, name -> name }) { index, name ->
-                        PhotoTile(
-                            name = name,
-                            isPreview = index == 0,
-                            onSetPreview = { images = ArrayList(listOf(name) + images.filter { it != name }) },
-                            onRemove = { images = ArrayList(images - name) },
-                        )
-                    }
-                    if (images.size < Card.MAX_IMAGES) {
-                        item(key = "add") {
-                            AddPhotoTile(
-                                onClick = {
-                                    picker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
+                PhotosEditor(
+                    images = images,
+                    onAdd = { images = ArrayList(images + it) },
+                    onRemove = { name -> images = ArrayList(images.filter { it != name }) },
+                    onPreview = { name -> images = ArrayList(listOf(name) + images.filter { it != name }) },
+                    onBusy = { photosBusy = it },
+                )
+
+                Spacer(Modifier.height(12.dp))
+                SectionLabel(stringResource(R.string.voice_notes))
+                VoiceNotesEditor(
+                    names = voice,
+                    onAdd = { voice = ArrayList(voice + it) },
+                    onRemove = { name -> voice = ArrayList(voice.filter { it != name }) },
+                    onBusy = { voiceBusy = it },
+                )
+
+                Spacer(Modifier.height(12.dp))
+                SectionLabel(stringResource(R.string.people))
+                PeopleChips(
+                    people = people,
+                    selected = withPeople.toSet(),
+                    onToggle = { uid ->
+                        withPeople = ArrayList(if (uid in withPeople) withPeople.filter { it != uid } else withPeople + uid)
+                    },
+                    onAdd = { person ->
+                        onAddPerson(person)
+                        withPeople = ArrayList(withPeople + person.uid)
+                    },
+                )
+
+                Spacer(Modifier.height(12.dp))
+                SectionLabel(stringResource(R.string.linked_cards))
+                LinkChips(
+                    cards = allCards.filter { it.uid in links },
+                    onRemove = { card -> links = ArrayList(links.filter { it != card.uid }) },
+                    onAdd = { pickingLinks = true },
+                )
             }
         },
         confirmButton = {
@@ -266,8 +313,9 @@ fun AddCardDialog(
                     val startPoint = DatePoint.of(start, startPrecision)
                     val endPoint = if (isRange) DatePoint.of(end, endPrecision) else null
                     originalImages.filterNot { it in images }.forEach(store::delete)
+                    originalVoice.filterNot { it in voice }.forEach(audio::delete)
                     onConfirm(
-                        (existing ?: Card(timelineId = timelineId, title = "", start = startPoint)).copy(
+                        (source ?: Card(timelineId = timelineId, title = "", start = startPoint)).copy(
                             title = title.trim(),
                             start = startPoint,
                             end = if (endPoint != null && endPoint.spanEnd.isAfter(startPoint.spanStart)) endPoint else null,
@@ -278,10 +326,15 @@ fun AddCardDialog(
                             tags = tagsText.split(',').map { it.trim() }.filter { it.isNotEmpty() },
                             emoji = emoji.trim().ifBlank { null },
                             images = images.toList(),
+                            voiceNotes = voice.toList(),
+                            repeatsYearly = repeats,
+                            reminder = reminderOf(reminderDays, reminderMinute),
+                            links = links.toList(),
+                            people = withPeople.toList(),
                         ),
                     )
                 },
-                enabled = title.isNotBlank(),
+                enabled = title.isNotBlank() && !photosBusy && !voiceBusy,
             ) {
                 Text(stringResource(if (existing == null) R.string.add else R.string.save))
             }
@@ -290,6 +343,15 @@ fun AddCardDialog(
             TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
+
+    if (pickingLinks) {
+        CardPickerDialog(
+            cards = allCards.filter { it.id != existing?.id },
+            selected = links.toSet(),
+            onToggle = { uid -> links = ArrayList(if (uid in links) links.filter { it != uid } else links + uid) },
+            onDismiss = { pickingLinks = false },
+        )
+    }
 
     when (picking) {
         DatePickerTarget.None -> Unit
@@ -308,103 +370,12 @@ fun AddCardDialog(
 
 private enum class DatePickerTarget { None, Start, End }
 
-private val PhotoTileSize = 96.dp
-
-@Composable
-private fun PhotoTile(
-    name: String,
-    isPreview: Boolean,
-    onSetPreview: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        Modifier
-            .size(PhotoTileSize)
-            .clip(shape)
-            .then(if (isPreview) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
-    ) {
-        CardImage(name = name, maxEdgePx = 256, modifier = Modifier.matchParentSize())
-        PhotoButton(
-            icon = if (isPreview) R.drawable.ic_star else R.drawable.ic_star_outline,
-            description = stringResource(if (isPreview) R.string.preview_photo else R.string.set_preview),
-            onClick = onSetPreview,
-            modifier = Modifier.align(Alignment.TopStart),
-        )
-        PhotoButton(
-            icon = R.drawable.ic_close,
-            description = stringResource(R.string.remove_photo),
-            onClick = onRemove,
-            modifier = Modifier.align(Alignment.TopEnd),
-        )
-    }
-}
-
-/** A small icon button on top of a photo: a dark disc keeps it visible on any picture. */
-@Composable
-private fun PhotoButton(
-    @androidx.annotation.DrawableRes icon: Int,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .clickable(onClickLabel = description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(24.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = description,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddPhotoTile(onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier = Modifier
-            .size(PhotoTileSize)
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
-        Text(
-            text = stringResource(R.string.add_photos),
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
-}
-
 private fun importanceLabel(level: Int): Int = when (level) {
     1 -> R.string.importance_1
     2 -> R.string.importance_2
     3 -> R.string.importance_3
     4 -> R.string.importance_4
     else -> R.string.importance_5
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 4.dp),
-    )
 }
 
 @Composable

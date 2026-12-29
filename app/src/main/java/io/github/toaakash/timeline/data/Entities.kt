@@ -52,6 +52,48 @@ data class CardEntity(
     @ColumnInfo(defaultValue = "''") val images: String = "",
     val createdAt: Long,
     val weather: String? = null,
+    // Added in version 4. Lists are separator-joined like tags.
+    @ColumnInfo(defaultValue = "''") val uid: String = "",
+    @ColumnInfo(defaultValue = "0") val repeatsYearly: Boolean = false,
+    val reminderDaysBefore: Int? = null,
+    val reminderMinuteOfDay: Int? = null,
+    @ColumnInfo(defaultValue = "''") val links: String = "",
+    @ColumnInfo(defaultValue = "''") val people: String = "",
+    @ColumnInfo(defaultValue = "''") val voiceNotes: String = "",
+    val deletedAt: Long? = null,
+)
+
+/** A journal entry (F94). The journal is one for the whole app, so it belongs to no timeline. */
+@Entity(tableName = "journal_entries", indices = [Index("epochDay")])
+data class JournalEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val uid: String,
+    val epochDay: Long,
+    val text: String,
+    val mood: String?,
+    val prompt: String?,
+    val images: String,
+    val voiceNotes: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+)
+
+/** Someone that cards can be linked to (F101), shared by all timelines. */
+@Entity(tableName = "people")
+data class PersonEntity(
+    @PrimaryKey val uid: String,
+    val name: String,
+    val emoji: String?,
+    val note: String?,
+)
+
+/** A named filter (F93). [filter] is the JSON of a CardFilter. */
+@Entity(tableName = "saved_filters")
+data class SavedFilterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val filter: String,
 )
 
 /** Where the user lived from a date on (F58). Deleting a timeline cascades to its homes. */

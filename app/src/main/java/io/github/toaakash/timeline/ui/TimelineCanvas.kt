@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.CountGroup
 import io.github.toaakash.timeline.timeline.TickUnit
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineScale
@@ -65,6 +66,9 @@ private const val ZOOM_STEP = 3f
 /**
  * The axis with its cards. [state] holds the place and zoom, which the photo, weather and zoom bar
  * share. [onCardTap] also reports where the card is on screen, so its details can grow out of it.
+ *
+ * [showAll] shows every card whatever its importance, for a filter (F91). With [otherCards] set, those of
+ * a second timeline take the right side and [cards] the left, on one shared axis (F124).
  */
 @Composable
 fun TimelineCanvas(
@@ -76,6 +80,8 @@ fun TimelineCanvas(
     state: TimelineViewState,
     motion: WeatherMotion,
     modifier: Modifier = Modifier,
+    showAll: Boolean = false,
+    otherCards: List<Card>? = null,
 ) {
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current
@@ -95,7 +101,10 @@ fun TimelineCanvas(
             if (height > 0f && !state.fitted) {
                 val days = buildList {
                     add(timeline.start); add(today)
-                    cards.forEach { add(it.start.spanStart); it.end?.let { end -> add(end.spanEnd) } }
+                    cards.filter { it.occurrence == 0 }.forEach {
+                        add(it.start.spanStart)
+                        it.end?.let { end -> add(end.spanEnd) }
+                    }
                 }.map { it.toEpochDay() }
                 val span = max(1L, days.max() - days.min())
                 state.jumpTo(center = (days.min() + days.max()) / 2.0, scale = height * 0.8f / span)
@@ -124,16 +133,29 @@ fun TimelineCanvas(
 
             val tickUnit = chooseTickUnit(pixelsPerDay, minTickSpacingPx)
             val view = zoomViewFor(tickUnit)
-            val layout = remember(cards, view) { buildAxisLayout(cards, view) }
-            val compactById = remember(layout) { layout.sideCards.associate { it.card.id to it.compact } }
+            val layout = remember(cards, view, showAll) { buildAxisLayout(cards, view, showAll) }
+            val otherLayout = remember(otherCards, view, showAll) { otherCards?.let { buildAxisLayout(it, view, showAll) } }
+            val sideCards = remember(layout, otherLayout) { layout.sideCards + otherLayout?.sideCards.orEmpty() }
+            val compactByKey = remember(sideCards) { sideCards.associate { it.card.key to it.compact } }
+            val onlyCards = remember(sideCards) { sideCards.map { it.card } }
+            val otherIds = remember(otherCards) { otherCards?.mapTo(HashSet()) { it.id } }
 
             val placements = placeCards(
-                cards = layout.sideCards.map { it.card },
+                cards = onlyCards,
                 yOf = ::yOfDate,
                 viewportHeight = height,
                 cardHeight = cardHeightPx,
                 gap = gapPx,
+                sideOf = otherIds?.let { ids -> { card -> card.id in ids } },
             )
+            // A filter promises every match, so the ones without room for a card still get a dot.
+            val dots = layout.dots + otherLayout?.dots.orEmpty() + if (showAll) {
+                val placed = placements.mapTo(HashSet()) { it.card.key }
+                onlyCards.filter { it.key !in placed && visible(yOfDate(it.anchorDate)) }
+            } else {
+                emptyList()
+            }
+            val counts = layout.counts + otherLayout?.counts.orEmpty()
 
             val ticks = remember(tickUnit, centerEpochDay, pixelsPerDay, height, locale) {
                 val formatter = formatterFor(tickUnit, locale)
@@ -143,7 +165,8 @@ fun TimelineCanvas(
             }
 
             val latestPlacements by rememberUpdatedState(placements)
-            val latestLayout by rememberUpdatedState(layout)
+            val latestDots by rememberUpdatedState(dots)
+            val latestCounts by rememberUpdatedState(counts)
             val currentOnCardTap by rememberUpdatedState(onCardTap)
 
             fun zoomInAround(date: LocalDate) =
@@ -172,8 +195,8 @@ fun TimelineCanvas(
                                 currentOnCardTap(card.card, null)
                                 return@detectTapGestures
                             }
-                            val zoomTargets = latestLayout.dots.map { yOfDate(it.anchorDate) } +
-                                latestLayout.counts.map { yOfDate(periodDate(it.anchor)) }
+                            val zoomTargets = latestDots.map { yOfDate(it.anchorDate) } +
+                                latestCounts.map { yOfDate(periodDate(it.anchor)) }
                             val near = zoomTargets.minByOrNull { abs(it - pos.y) }
                             if (near != null && abs(near - pos.y) < hitSlopPx) {
                                 zoomInAround(dateAt(pos.y))
@@ -188,7 +211,7 @@ fun TimelineCanvas(
                     drawTick(centerX, yOfDate(date), tickUnit, label, measurer, colors, glass)
                 }
 
-                (layout.sideCards.map { it.card } + layout.dots).forEach { card ->
+                (onlyCards + dots).distinctBy { it.key }.forEach { card ->
                     val end = card.end
                     if (card.isRange && end != null) {
                         val top = yOfDate(card.start.spanStart)
@@ -206,15 +229,20 @@ fun TimelineCanvas(
                     drawDot(Offset(centerX, placed.axisY), accent)
                 }
 
-                layout.dots.forEach { card ->
+                // While comparing, dots and counts sit on the side of their timeline.
+                val aside = if (otherIds == null) 0f else 9.dp.toPx()
+                dots.forEach { card ->
                     val y = yOfDate(card.anchorDate)
-                    if (visible(y)) drawDot(Offset(centerX, y), card.color.accent(dark, colors.primary))
+                    val x = if (otherIds != null && card.id in otherIds) centerX + aside else centerX - aside
+                    if (visible(y)) drawDot(Offset(x, y), card.color.accent(dark, colors.primary))
                 }
 
-                layout.counts.forEach { group ->
+                fun drawCounts(groups: List<CountGroup>, onRight: Boolean) = groups.forEach { group ->
                     val y = yOfDate(periodDate(group.anchor))
-                    if (visible(y)) drawCount(centerX, y, "+${group.count}", measurer, colors, glass)
+                    if (visible(y)) drawCount(centerX, y, "+${group.count}", onRight, measurer, colors, glass)
                 }
+                drawCounts(layout.counts, onRight = otherLayout == null)
+                otherLayout?.let { drawCounts(it.counts, onRight = true) }
 
                 drawStart(Offset(centerX, yOfDate(timeline.start)), colors.outline, glass)
                 drawToday(centerX, width, yOfDate(today), todayLabel, measurer, colors)
@@ -225,7 +253,7 @@ fun TimelineCanvas(
             placements.forEach { placed ->
                 val left = if (placed.onRight) centerX + axisGapPx else centerX - axisGapPx - cardWidthPx
                 val top = placed.cardCenterY - cardHeightPx / 2f
-                key(placed.card.id) {
+                key(placed.card.key) {
                     val place = remember { CardPlace() }
                     Box(
                         modifier = Modifier
@@ -238,10 +266,10 @@ fun TimelineCanvas(
                             card = placed.card,
                             onRight = placed.onRight,
                             onClick = { currentOnCardTap(placed.card, place.bounds()) },
-                            compact = compactById[placed.card.id] == true,
+                            compact = compactByKey[placed.card.key] == true,
                             showWeather = view == ZoomView.Day,
                             modifier = Modifier
-                                .width(slotWidthDp * cardScale(placed.card.importance))
+                                .width(slotWidthDp * cardScale(placed.card.layoutImportance))
                                 .onPlaced { place.touchArea = it }
                                 .weatherOnEdge(motion, seed = placed.card.id.toInt(), top = place::bodyTop),
                             onBodyPlaced = { place.body = it },
@@ -322,6 +350,7 @@ private fun DrawScope.drawCount(
     centerX: Float,
     y: Float,
     text: String,
+    onRight: Boolean,
     measurer: androidx.compose.ui.text.TextMeasurer,
     colors: androidx.compose.material3.ColorScheme,
     glass: Glass,
@@ -331,7 +360,7 @@ private fun DrawScope.drawCount(
     val w = lay.size.width.toFloat()
     val h = lay.size.height.toFloat()
     val padX = 7.dp.toPx()
-    val left = centerX + 14.dp.toPx()
+    val left = if (onRight) centerX + 14.dp.toPx() else centerX - 14.dp.toPx() - w - padX * 2
     drawRoundRect(
         color = glass.panel,
         topLeft = Offset(left, y - h / 2f - 2.dp.toPx()),

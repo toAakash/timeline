@@ -70,3 +70,36 @@ fun relativeTime(today: LocalDate, date: LocalDate): RelativeTime? {
         else -> RelativeTime(ChronoUnit.YEARS.between(earlier, later).toInt(), RelativeUnit.Years, future)
     }
 }
+
+/** What happened on [today]'s date in earlier years, most recent first (F82). */
+data class OnThisDay(val cards: List<Card>, val entries: List<JournalEntry>) {
+    val isEmpty: Boolean get() = cards.isEmpty() && entries.isEmpty()
+}
+
+/** Only things pinned to an exact day count. 29 February shows on the 28th in years without one. */
+fun onThisDay(cards: List<Card>, entries: List<JournalEntry>, today: LocalDate): OnThisDay {
+    fun matches(date: LocalDate) =
+        date.year < today.year && date.plusYears((today.year - date.year).toLong()) == today
+    return OnThisDay(
+        cards = cards.filter { it.occurrence == 0 && it.start.precision == DatePrecision.Day && matches(it.start.date) }
+            .sortedWith(compareByDescending<Card> { it.start.date }.thenByDescending { it.importance }),
+        entries = entries.filter { matches(it.date) }.sortedByDescending { it.date },
+    )
+}
+
+/**
+ * The one card that the home screen widget shows on [today] (F121): something today, then this date in an
+ * earlier year, then something in the coming week, then a card from the past that changes every day.
+ */
+fun memoryOfTheDay(cards: List<Card>, today: LocalDate): Card? {
+    val byImportance = compareByDescending<Card> { it.importance }
+    val shown = cards.withReturns(today.plusDays(NEAR_DAYS_AHEAD))
+    return shown.filter { it.isSingleDay && it.firstDay == today }.sortedWith(byImportance).firstOrNull()
+        ?: onThisDay(cards, emptyList(), today).cards.sortedWith(byImportance).firstOrNull()
+        ?: shown.filter { it.firstDay > today && it.firstDay <= today.plusDays(NEAR_DAYS_AHEAD) }
+            .minWithOrNull(compareBy<Card> { it.firstDay }.then(byImportance))
+        ?: cards.filter { it.lastDay < today }
+            .maxByOrNull { Random(today.toEpochDay() * 31 + it.id).nextDouble().pow(1.0 / it.importance) }
+}
+
+private const val NEAR_DAYS_AHEAD = 7L

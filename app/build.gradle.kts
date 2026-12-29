@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.toaakash.timeline"
         minSdk = 26 // Android 8.0. Requirements D1, recommended answer.
         targetSdk = 36 // Android 16. Requirements D7, recommended answer.
-        versionCode = 2
-        versionName = "1.0.2"
+        versionCode = 3
+        versionName = "1.0.3"
     }
 
     compileOptions {

@@ -121,11 +121,11 @@ class WeatherTest {
     fun `only a card on a single day can have weather`() {
         assertTrue(card("2020-01-01", null).canHaveWeather)
         DatePrecision.entries.filter { it != DatePrecision.Day }.forEach {
-            assertNull(it.name, card("2020-01-01", CardWeather.Rain, it).withValidWeather().weather)
+            assertNull(it.name, card("2020-01-01", CardWeather.Rain, it).withValidFields().weather)
         }
         val end = DatePoint(LocalDate.parse("2020-01-03"), DatePrecision.Day)
-        assertNull(card("2020-01-01", CardWeather.Rain, end = end).withValidWeather().weather)
-        assertEquals(CardWeather.Rain, card("2020-01-01", CardWeather.Rain).withValidWeather().weather)
+        assertNull(card("2020-01-01", CardWeather.Rain, end = end).withValidFields().weather)
+        assertEquals(CardWeather.Rain, card("2020-01-01", CardWeather.Rain).withValidFields().weather)
     }
 
     @Test

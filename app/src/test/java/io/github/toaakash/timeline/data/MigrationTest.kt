@@ -73,4 +73,35 @@ class MigrationTest {
         assertEquals(cards.map { it + null }, db.rows("SELECT * FROM cards"))
         assertEquals(listOf(listOf("OnePhoto", "default")), db.rows("SELECT backgroundMode, background FROM timelines"))
     }
+
+    @Test
+    fun `updating from version 3 gives the same layout as a new database`() {
+        val updated = database(3)
+        TimelineDatabase.STATEMENTS_3_4.forEach { updated.run(it) }
+        assertEquals(database(4).layout(), updated.layout())
+    }
+
+    @Test
+    fun `updating from version 3 keeps the cards and gives each its own uid`() {
+        val db = database(3)
+        db.run("INSERT INTO timelines (id, name, startEpochDay, position) VALUES ('t', 'My life', 9691, 1)")
+        listOf("Born", "School").forEach { title ->
+            db.run(
+                "INSERT INTO cards (timelineId, title, startEpochDay, startPrecision, type, importance, color, tags, " +
+                    "images, createdAt, weather) VALUES ('t', '$title', 9691, 'Day', 'Event', 5, 'Pink', 'a', 'x.jpg', 7, 'Snow')",
+            )
+        }
+        val old = "id, timelineId, title, startEpochDay, startPrecision, type, importance, color, tags, images, createdAt, weather"
+        val before = db.rows("SELECT $old FROM cards")
+
+        TimelineDatabase.STATEMENTS_3_4.forEach { db.run(it) }
+
+        assertEquals(before, db.rows("SELECT $old FROM cards"))
+        val uids = db.rows("SELECT uid FROM cards").map { it.single() as String }
+        assertEquals(2, uids.filter { it.isNotEmpty() }.distinct().size)
+        assertEquals(
+            listOf(listOf(0, "", null, null)),
+            db.rows("SELECT DISTINCT repeatsYearly, links, reminderDaysBefore, deletedAt FROM cards"),
+        )
+    }
 }
