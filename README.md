@@ -28,6 +28,10 @@ GitHub Actions runs the same three tasks on every pull request and on pushes to 
 
 Open pull requests into `develop`, not `main`.
 
+## Requirements by release
+
+- [1.0.2](docs/requirements/1.0.2.md): photo backgrounds, homes and moving weather (draft)
+
 ## Decisions so far
 
 The [requirements](https://claude.ai/artifact/LGZqmFUuXiXRmsWgEzkybG) and [tech stack options](https://claude.ai/artifact/SYZ2P4mpWjzqdXDr5hojzG) are not formally signed off. Until they are, the project uses the recommended answers:
