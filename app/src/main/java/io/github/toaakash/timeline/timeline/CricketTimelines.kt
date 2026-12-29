@@ -8,9 +8,18 @@ import java.time.LocalDate
 
 /**
  * A timeline that ships with the app. [cards] came with it from the start. Each of [laterCards] has a fixed
- * uid, so that a phone which already has the timeline gets just the ones it is missing.
+ * uid, so that a phone which already has the timeline gets just the ones it is missing. [homes] is where the
+ * person was, which sets the weather.
+ *
+ * After its first paragraph, the notes of a card hold details such as the ground, each a paragraph of its own.
+ * That way they can be added to the notes of a card that is already on a phone.
  */
-data class BuiltInTimeline(val timeline: Timeline, val cards: List<Card>, val laterCards: List<Card> = emptyList())
+data class BuiltInTimeline(
+    val timeline: Timeline,
+    val cards: List<Card>,
+    val laterCards: List<Card> = emptyList(),
+    val homes: List<Home> = emptyList(),
+)
 
 /**
  * The careers of two Indian cricketers (F125), facts as of December 2026. An innings in a Test, which
@@ -79,6 +88,7 @@ object CricketTimelines {
         born: String,
         position: Int,
         innings: String,
+        places: String,
         fill: Builder.() -> Unit,
     ): BuiltInTimeline {
         val main = Builder(id).apply(fill)
@@ -86,6 +96,7 @@ object CricketTimelines {
             Timeline(id = id, name = name, start = LocalDate.parse(born), position = position),
             main.cards,
             innings.lines().map { it.trim() }.filter { it.isNotEmpty() }.mapNotNull { inningsCard(id, it, main.shown) },
+            CricketPlaces.homes(id, places),
         )
     }
 
@@ -96,6 +107,7 @@ object CricketTimelines {
     /** A card for one line of [CricketInnings], or null if a main card already shows it. */
     private fun inningsCard(id: String, line: String, shown: Set<String>): Card? {
         val (date, format, score, opponent, city) = line.split('|')
+        val ground = line.substringAfterLast('|')
         if ("$date $format $score" in shown) return null
         val runs = if (score.endsWith('*')) "${score.dropLast(1)} not out" else score
         return Card(
@@ -108,14 +120,14 @@ object CricketTimelines {
                 "ODI" -> "One-day international in $city."
                 "T20I" -> "T20 international in $city."
                 else -> "IPL match in $city."
-            },
+            } + "\n\nGround: $ground",
             color = if (isHundred(score)) CardColor.Red else CardColor.Default,
             tags = inningsTags(format, score),
             uid = "$id-$date-$format-${score.replace("*", "no")}",
         )
     }
 
-    private fun kohli() = build(KOHLI, "Virat Kohli", "1988-11-05", 1, CricketInnings.KOHLI) {
+    private fun kohli() = build(KOHLI, "Virat Kohli", "1988-11-05", 1, CricketInnings.KOHLI, CricketPlaces.KOHLI) {
         card("1988-11-05", "Virat Kohli born", FAMILY, 5, "Born in Delhi.", Birthday, emoji = "🎂")
         card("2008-03-02", "Under-19 World Cup", WORLD_TITLE, 4,
             "Captained India to the title in Kuala Lumpur.", Milestone, emoji = "🏆")
@@ -176,7 +188,7 @@ object CricketTimelines {
             Milestone, innings = "2026-09-27 ODI 139*")
     }
 
-    private fun dhoni() = build(DHONI, "MS Dhoni", "1981-07-07", 2, CricketInnings.DHONI) {
+    private fun dhoni() = build(DHONI, "MS Dhoni", "1981-07-07", 2, CricketInnings.DHONI, CricketPlaces.DHONI) {
         card("1981-07-07", "MS Dhoni born", FAMILY, 5, "Born in Ranchi.", Birthday, emoji = "🎂")
         card("2001", "Railway ticket examiner", DEBUT, 2,
             "Worked at Kharagpur station while playing for the railways.", Phase, end = "2003", emoji = "🚆")

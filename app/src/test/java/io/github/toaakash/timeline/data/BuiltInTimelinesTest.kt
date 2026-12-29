@@ -4,8 +4,11 @@ import io.github.toaakash.timeline.timeline.BuiltInTimeline
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.CardType
 import io.github.toaakash.timeline.timeline.CricketTimelines
+import io.github.toaakash.timeline.timeline.Home
+import io.github.toaakash.timeline.timeline.SeasonTable
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.firstDay
+import io.github.toaakash.timeline.timeline.homeAt
 import io.github.toaakash.timeline.timeline.lastDay
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -24,7 +27,7 @@ class BuiltInTimelinesTest {
 
     @Test
     fun `every card is complete and valid`() {
-        CricketTimelines.all().forEach { (timeline, main, later) ->
+        CricketTimelines.all().forEach { (timeline, main, later, homes) ->
             val cards = main + later
             assertTrue(main.size > 25)
             assertTrue(cards.all { it.timelineId == timeline.id && it.notes != null && it.title.isNotBlank() })
@@ -36,6 +39,10 @@ class BuiltInTimelinesTest {
             assertTrue(birth.repeatsYearly)
             assertEquals(main.size, main.map { it.title }.distinct().size)
             assertEquals(later.size, later.map { it.uid }.distinct().size)
+            assertEquals(timeline.start, homes.first().start)
+            assertEquals(homes.map { it.start }.distinct().sorted(), homes.map { it.start })
+            assertTrue(homes.zipWithNext().all { (a, b) -> a.country != b.country })
+            assertTrue(homes.all { SeasonTable.country(it.country) != null })
         }
     }
 
@@ -75,6 +82,57 @@ class BuiltInTimelinesTest {
         repository.deleteTimeline(CricketTimelines.KOHLI)
         repository.addBuiltIns(added)
         assertTrue(repository.allCards.first().all { it.timelineId == CricketTimelines.DHONI })
+    }
+
+    @Test
+    fun `homes follow the tours`() {
+        val (kohli, dhoni) = CricketTimelines.all()
+        fun BuiltInTimeline.on(date: String) = homeAt(homes, LocalDate.parse(date))?.country
+        // A week before and after a tour, and home in between.
+        assertEquals("AU", kohli.on("2014-12-02"))
+        assertEquals("IN", kohli.on("2014-11-30"))
+        assertEquals("GB", dhoni.on("2019-07-17"))
+        assertEquals("IN", dhoni.on("2019-07-18"))
+        // Kohli is in London between trips from 2024.
+        assertEquals("GB", kohli.on("2025-08-01"))
+        assertEquals("IN", dhoni.on("2025-08-01"))
+        // Every innings is in the right country for its city.
+        val abroad = mapOf("Adelaide" to "AU", "London" to "GB", "Mirpur" to "BD", "Dubai" to "AE", "Mumbai" to "IN")
+        listOf(kohli, dhoni).forEach { all ->
+            all.laterCards.forEach { card ->
+                abroad.entries.firstOrNull { "in ${it.key}." in card.notes.orEmpty() }
+                    ?.let { assertEquals(card.title, it.value, homeAt(all.homes, card.start.date)?.country) }
+            }
+        }
+    }
+
+    @Test
+    fun `cards that are already here get the new details once`() = runBlocking {
+        val old = CricketTimelines.all().map { entry ->
+            entry.copy(
+                laterCards = entry.laterCards.map { it.copy(notes = it.notes?.substringBefore("\n\n")) },
+                cards = entry.cards.map { it.copy(notes = it.notes?.substringBefore("\n\n"), tags = it.tags.take(1)) },
+                homes = emptyList(),
+            )
+        }
+        val added = repository.addBuiltIns(emptySet(), old).filter { '/' !in it }.toSet()
+        val mine = repository.allCards.first().first { it.title == "50 v Afghanistan" }
+        repository.updateCard(mine.copy(notes = "I saw this one."))
+        val now = repository.addBuiltIns(added)
+        val cards = repository.allCards.first()
+        assertEquals("I saw this one.\n\nGround: R. Premadasa Stadium", cards.single { it.id == mine.id }.notes?.lines()?.take(3)?.joinToString("\n"))
+        assertTrue("Hundred" in cards.single { it.title == "First ODI century" }.tags)
+        assertEquals(CricketTimelines.all().first().homes.size, repository.homes(CricketTimelines.KOHLI).first().size)
+        repository.addBuiltIns(now)
+        assertEquals(cards, repository.allCards.first())
+    }
+
+    @Test
+    fun `homes that the user set up stay`() = runBlocking {
+        val added = repository.addBuiltIns(emptySet(), firstBuild.map { it.copy(homes = emptyList()) }).filter { '/' !in it }.toSet()
+        repository.saveHome(Home(timelineId = CricketTimelines.DHONI, country = "NP", start = LocalDate.of(1981, 7, 7)))
+        repository.addBuiltIns(added)
+        assertEquals(listOf("NP"), repository.homes(CricketTimelines.DHONI).first().map { it.country })
     }
 
     @Test

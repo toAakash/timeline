@@ -32,8 +32,8 @@ class WeatherTest {
 
     @Test
     fun `every country has twelve months and a real country code`() {
-        assertEquals(48, SeasonTable.countries.size)
-        assertEquals(48, SeasonTable.countries.map { it.code }.toSet().size)
+        assertEquals(57, SeasonTable.countries.size)
+        assertEquals(57, SeasonTable.countries.map { it.code }.toSet().size)
         val known = Locale.getISOCountries().toSet()
         SeasonTable.countries.forEach {
             assertEquals(it.code, 12, it.seasons.size)
@@ -44,9 +44,9 @@ class WeatherTest {
     @Test
     fun `the built-in table matches the one in the requirements`() {
         val rows = File("../docs/requirements/1.0.2.md").readLines()
-            .filter { Regex("""\| [A-Z][A-Za-z ]+( \| [A-Z]){12} \|""").matches(it) }
+            .filter { Regex("""\| [A-Z][A-Za-z .&]+( \| [A-Z]){12} \|""").matches(it) }
             .associate { line -> line.trim('|', ' ').split(" | ").let { it.first() to it.drop(1).joinToString("") } }
-        assertEquals(48, rows.size)
+        assertEquals(57, rows.size)
         val built = SeasonTable.countries.associate { country ->
             country.code to country.seasons.joinToString("") { it.code.toString() }
         }

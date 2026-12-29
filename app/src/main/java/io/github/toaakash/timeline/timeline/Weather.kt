@@ -86,25 +86,30 @@ data class Country(val code: String, private val pattern: String) {
  */
 object SeasonTable {
     val countries: List<Country> = listOf(
+        Country("AG", "DDDDDLLLLLLD"), // Antigua & Barbuda
         Country("AR", "UUAAARRRBBBU"), // Argentina
         Country("AU", "UUAAARRRBBBU"), // Australia
         Country("AT", "SSBBBUUUAAAS"), // Austria
         Country("BD", "FFHHHMMMMMCF"), // Bangladesh
+        Country("BB", "DDDDDLLLLLLD"), // Barbados
         Country("BE", "RRBBBUUUAAAR"), // Belgium
         Country("BR", "LLLDDDDDDLLL"), // Brazil
         Country("CA", "SSSBBUUUAASS"), // Canada
         Country("CL", "UUAAARRRBBBU"), // Chile
         Country("CN", "SSBBBUUUAAAS"), // China
         Country("DK", "RRBBBUUUAAAR"), // Denmark
+        Country("DM", "DDDDDLLLLLLD"), // Dominica
         Country("EG", "WWWHHHHHHHWW"), // Egypt
         Country("FI", "SSSBBUUUAASS"), // Finland
         Country("FR", "RRBBBUUUAAAR"), // France
         Country("DE", "SSBBBUUUAAAS"), // Germany
         Country("GR", "RRBBBUUUUAAR"), // Greece
+        Country("GY", "LDDDLLLLDDDL"), // Guyana
         Country("IN", "FFHHHMMMMCCF"), // India
         Country("ID", "LLLTTDDDDTLL"), // Indonesia
         Country("IE", "RRBBBUUUAAAR"), // Ireland
         Country("IT", "RRBBBUUUUAAR"), // Italy
+        Country("JM", "DDDDLTTTLLTD"), // Jamaica
         Country("JP", "SSBBBUUUAAAS"), // Japan
         Country("KE", "DDLLLDDDDLLL"), // Kenya
         Country("KW", "WWWHHHHHHHWW"), // Kuwait
@@ -127,13 +132,17 @@ object SeasonTable {
         Country("KR", "SSBBBUUUAAAS"), // South Korea
         Country("ES", "RRBBBUUUUAAR"), // Spain
         Country("LK", "LLTTMMMMMTTL"), // Sri Lanka
+        Country("KN", "DDDDDLLLLLLD"), // St. Kitts & Nevis
+        Country("LC", "DDDDDLLLLLLD"), // St. Lucia
         Country("SE", "SSSBBUUUAASS"), // Sweden
         Country("CH", "SSBBBUUUAAAS"), // Switzerland
         Country("TH", "DDHHHLLLLLDD"), // Thailand
+        Country("TT", "DDDDDLLLLLLL"), // Trinidad & Tobago
         Country("TR", "RRBBBUUUUAAR"), // Turkey
         Country("AE", "WWWHHHHHHHWW"), // United Arab Emirates
         Country("GB", "RRBBBUUUAAAR"), // United Kingdom
         Country("US", "SSBBBUUUAAAS"), // United States
+        Country("ZW", "LLLDDDDDHHLL"), // Zimbabwe
     )
 
     private val byCode = countries.associateBy { it.code }

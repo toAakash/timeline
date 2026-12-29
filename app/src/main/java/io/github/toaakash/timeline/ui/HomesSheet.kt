@@ -153,9 +153,9 @@ private fun HomeList(
             modifier = Modifier.padding(bottom = 16.dp),
         )
         val ordered = homes.inOrder()
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        LazyColumn(Modifier.weight(1f, fill = false)) {
             // Newest at the top, the same way up as the timeline.
-            ordered.indices.reversed().forEach { index ->
+            items(ordered.indices.reversed().toList(), key = { ordered[it].id }) { index ->
                 HomeRow(ordered[index], ordered.getOrNull(index + 1)?.start, onChange)
             }
         }

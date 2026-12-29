@@ -384,29 +384,60 @@ class TimelineRepository(
     }
 
     /**
-     * Adds what is new in the [builtIn] timelines: whole ones after the user's own, and cards that a later
-     * version brought to one that is already here (F125). This also reaches phones that already had the app.
+     * Adds what is new in the [builtIn] timelines: whole ones after the user's own, and for one that is
+     * already here the cards, homes and card details that a later version brought (F125, F127).
      *
-     * @param added ids of the timelines and uids of the later cards that were added before. Whatever the user
+     * @param added ids of the timelines, uids of the later cards and other keys that were added before. Whatever the user
      *   deleted since is in it too, so it doesn't come back.
      * @return the ids and uids to remember as added.
      */
     suspend fun addBuiltIns(added: Set<String>, builtIn: List<BuiltInTimeline> = CricketTimelines.all()): Set<String> {
-        val all = added + builtIn.flatMap { entry -> entry.laterCards.map { it.uid } + entry.timeline.id }
+        val all = added + builtIn.flatMap { entry -> entry.laterCards.map { it.uid } + entry.timeline.id + entry.homesKey + entry.detailsKey }
         if (all.size == added.size) return added
         val timelinesHere = dao.allTimelines().map { it.id }.toSet()
-        val cardsHere = dao.everyCardOnce().map { it.uid }.toSet()
+        val allHere = dao.everyCardOnce().map { it.toDomain() }
+        val cardsHere = allHere.map { it.uid }.toSet()
         val new = builtIn.filter { it.timeline.id !in added && it.timeline.id !in timelinesHere }
         val open = timelinesHere + new.map { it.timeline.id }
         val first = dao.maxTimelinePosition() + 1
         val later = builtIn.filter { it.timeline.id in open }.flatMap { it.laterCards }
             .filter { it.uid !in added && it.uid !in cardsHere }
+        // Homes that the user set up are left as they are.
+        val homes = builtIn.filter { it.timeline.id in open && it.homesKey !in added }
+            .filter { dao.homesOnce(it.timeline.id).isEmpty() }.flatMap { it.homes }
+        val detailed = builtIn.filter { it.timeline.id in timelinesHere && it.detailsKey !in added }
+            .flatMap { entry -> withDetails(entry, allHere.filter { it.timelineId == entry.timeline.id }) }
         dao.importAll(
             ImportRows(
                 timelines = new.mapIndexed { index, it -> it.timeline.copy(position = first + index).toEntity() },
                 cards = (new.flatMap { it.cards }.map { it.copy(uid = newUid()) } + later).map { it.toEntity() },
+                homes = homes.map { it.toEntity() },
             ),
         )
+        dao.updateCards(detailed.map { it.toEntity() })
         return all
     }
+
+    /**
+     * The cards of a built-in timeline that are [here] already, with the tags, photos and details that they
+     * lack. What the user wrote or picked stays. A card with another title or date is taken as theirs.
+     */
+    private fun withDetails(entry: BuiltInTimeline, here: List<Card>): List<Card> {
+        val byUid = entry.laterCards.associateBy { it.uid }
+        val byTitle = entry.cards.associateBy { it.title to it.start }
+        return here.mapNotNull { card ->
+            val latest = byUid[card.uid] ?: byTitle[card.title to card.start] ?: return@mapNotNull null
+            val missing = latest.notes.orEmpty().split("\n\n").drop(1).filter { it !in card.notes.orEmpty() }
+            card.copy(
+                notes = if (missing.isEmpty()) card.notes else (listOfNotNull(card.notes) + missing).joinToString("\n\n"),
+                tags = (card.tags + latest.tags).distinct(),
+                images = card.images.ifEmpty { latest.images },
+            ).takeIf { it != card }
+        }
+    }
+
+    private val BuiltInTimeline.homesKey get() = "${timeline.id}/homes"
+
+    /** Goes up when built-in cards get more details, so that phones which have them catch up. */
+    private val BuiltInTimeline.detailsKey get() = "${timeline.id}/details-1"
 }
