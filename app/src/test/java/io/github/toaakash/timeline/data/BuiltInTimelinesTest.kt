@@ -49,8 +49,8 @@ class BuiltInTimelinesTest {
         val formats = listOf("Test", "ODI", "T20I", "IPL")
         assertEquals(listOf(30, 57, 1, 9), formats.map { kohli.count("Hundred", it) })
         assertEquals(listOf(6, 10, 0, 0), formats.map { dhoni.count("Hundred", it) })
-        assertEquals(listOf(38, 68), listOf("T20I", "IPL").map { kohli.count("Fifty", it) })
-        assertEquals(listOf(2, 24), listOf("T20I", "IPL").map { dhoni.count("Fifty", it) })
+        assertEquals(listOf(31, 80, 38, 68), formats.map { kohli.count("Fifty", it) })
+        assertEquals(listOf(33, 73, 2, 24), formats.map { dhoni.count("Fifty", it) })
     }
 
     /** The timelines as the first build had them. */

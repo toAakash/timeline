@@ -199,7 +199,8 @@ object CricketTimelines {
             "Chennai Super Kings beat Mumbai Indians in the final.", Milestone, emoji = "🏆")
         card("2010-07-04", "Marries Sakshi", FAMILY, 4, "The wedding was in Dehradun.", Milestone, emoji = "💍")
         card("2011-04-02", "Wins the World Cup", WORLD_TITLE, 5,
-            "91 not out in the final against Sri Lanka in Mumbai, finished with a six.", Milestone, emoji = "🏆")
+            "91 not out in the final against Sri Lanka in Mumbai, finished with a six.", Milestone, emoji = "🏆",
+            innings = "2011-04-02 ODI 91*")
         card("2011-05-28", "Second IPL title", IPL, 3, "Chennai Super Kings beat Royal Challengers Bangalore.",
             Milestone, emoji = "🏆")
         card("2011-11", "Honorary Lieutenant Colonel", AWARD, 3, "In the Territorial Army.", emoji = "🎖️")
@@ -215,7 +216,8 @@ object CricketTimelines {
             "Chennai Super Kings beat Sunrisers Hyderabad in the year they return from a two-year suspension.",
             Milestone, emoji = "🏆")
         card("2019-07-10", "Last match for India", FAREWELL, 4,
-            "Run out for 50 in the World Cup semi-final against New Zealand in Manchester.")
+            "Run out for 50 in the World Cup semi-final against New Zealand in Manchester.",
+            innings = "2019-07-09 ODI 50")
         card("2020-08-15", "Retires from international cricket", FAREWELL, 5,
             "350 ODIs, 90 Tests and 98 T20 internationals.", Milestone)
         card("2021-10-15", "Fourth IPL title", IPL, 3, "Chennai Super Kings beat Kolkata Knight Riders in Dubai.",
