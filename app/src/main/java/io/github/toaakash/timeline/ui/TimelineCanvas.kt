@@ -2,31 +2,18 @@ package io.github.toaakash.timeline.ui
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -35,18 +22,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -58,6 +45,8 @@ import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.TickUnit
 import io.github.toaakash.timeline.timeline.Timeline
+import io.github.toaakash.timeline.timeline.TimelineScale
+import io.github.toaakash.timeline.timeline.ZoomView
 import io.github.toaakash.timeline.timeline.buildAxisLayout
 import io.github.toaakash.timeline.timeline.chooseTickUnit
 import io.github.toaakash.timeline.timeline.placeCards
@@ -71,88 +60,46 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-private const val MIN_PIXELS_PER_DAY = 0.012f
-private const val MAX_PIXELS_PER_DAY = 80f
 private const val ZOOM_STEP = 3f
-private const val BACKGROUND_EDGE_PX = 2000
 
+/**
+ * The axis with its cards. [state] holds the place and zoom, which the photo, weather and zoom bar
+ * share. [onCardTap] also reports where the card is on screen, so its details can grow out of it.
+ */
 @Composable
 fun TimelineCanvas(
     timeline: Timeline,
     cards: List<Card>,
     today: LocalDate,
     onAddAt: (LocalDate) -> Unit,
-    onCardTap: (Card) -> Unit,
+    onCardTap: (Card, Rect?) -> Unit,
+    state: TimelineViewState,
+    motion: WeatherMotion,
     modifier: Modifier = Modifier,
-    background: TimelineBackground = TimelineBackground.Default,
 ) {
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current
         val height = with(density) { maxHeight.toPx() }
         val width = with(density) { maxWidth.toPx() }
         val colors = MaterialTheme.colorScheme
-        val dark = colors.background.luminance() < 0.5f
+        val dark = isDarkSurface
+        val glass = LocalGlass.current
         val todayLabel = stringResource(R.string.today)
         val locale = LocalConfiguration.current.locales[0]
         val measurer = rememberTextMeasurer()
 
-        var pixelsPerDay by remember(timeline.id) { mutableFloatStateOf(0f) }
-        var centerEpochDay by remember(timeline.id) { mutableDoubleStateOf(today.toEpochDay().toDouble()) }
-        var fitted by remember(timeline.id) { mutableStateOf(false) }
-
-        when (background) {
-            TimelineBackground.Default -> Unit
-            is TimelineBackground.Preset -> Image(
-                painter = painterResource(background.preset.drawable),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-            )
-            is TimelineBackground.Custom -> CardImage(
-                name = background.file,
-                maxEdgePx = BACKGROUND_EDGE_PX,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-        if (background != TimelineBackground.Default) {
-            // A light veil keeps the axis, ticks and cards legible on any picture.
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (dark) 0.30f else 0.08f)))
-        }
-
-        val backgroundBrush = remember(dark, height) {
-            if (dark) {
-                Brush.verticalGradient(
-                    0.00f to Color(0xFF0B1929),
-                    0.30f to Color(0xFF152238),
-                    0.55f to Color(0xFF1C2D3A),
-                    0.75f to Color(0xFF1E3326),
-                    1.00f to Color(0xFF1A2B1A),
-                    startY = 0f,
-                    endY = height,
-                )
-            } else {
-                Brush.verticalGradient(
-                    0.00f to Color(0xFF87CEEB),
-                    0.25f to Color(0xFFB4D7E8),
-                    0.50f to Color(0xFFE8D5B5),
-                    0.75f to Color(0xFFC5D6A0),
-                    1.00f to Color(0xFF6B8E5A),
-                    startY = 0f,
-                    endY = height,
-                )
-            }
-        }
+        val pixelsPerDay = state.pixelsPerDay
+        val centerEpochDay = state.centerEpochDay
 
         LaunchedEffect(timeline.id, height, cards.isNotEmpty()) {
-            if (height > 0f && !fitted) {
+            if (height > 0f && !state.fitted) {
                 val days = buildList {
                     add(timeline.start); add(today)
                     cards.forEach { add(it.start.spanStart); it.end?.let { end -> add(end.spanEnd) } }
                 }.map { it.toEpochDay() }
                 val span = max(1L, days.max() - days.min())
-                pixelsPerDay = (height * 0.8f / span).coerceIn(MIN_PIXELS_PER_DAY, MAX_PIXELS_PER_DAY)
-                centerEpochDay = (days.min() + days.max()) / 2.0
-                if (cards.isNotEmpty()) fitted = true
+                state.jumpTo(center = (days.min() + days.max()) / 2.0, scale = height * 0.8f / span)
+                if (cards.isNotEmpty()) state.fitted = true
             }
         }
 
@@ -164,7 +111,7 @@ fun TimelineCanvas(
             val edgePadPx = with(density) { 12.dp.toPx() }
             val cardWidthPx = (centerX - axisGapPx - edgePadPx)
                 .coerceIn(with(density) { 120.dp.toPx() }, with(density) { 260.dp.toPx() })
-            val minTickSpacingPx = with(density) { 60.dp.toPx() }
+            val minTickSpacingPx = with(density) { TimelineScale.MIN_TICK_SPACING_DP.dp.toPx() }
             val hitSlopPx = with(density) { 22.dp.toPx() }
             val onAxisSlopPx = with(density) { 110.dp.toPx() }
 
@@ -199,19 +146,10 @@ fun TimelineCanvas(
             val latestLayout by rememberUpdatedState(layout)
             val currentOnCardTap by rememberUpdatedState(onCardTap)
 
-            fun showNow() {
-                val top = today.plusMonths(1).toEpochDay()
-                val bottom = today.minusMonths(3).toEpochDay()
-                pixelsPerDay = (height / (top - bottom).toFloat()).coerceIn(MIN_PIXELS_PER_DAY, MAX_PIXELS_PER_DAY)
-                centerEpochDay = (top + bottom) / 2.0
-            }
+            fun zoomInAround(date: LocalDate) =
+                state.glideTo(date.toEpochDay().toDouble(), state.pixelsPerDay * ZOOM_STEP)
 
-            fun zoomInAround(date: LocalDate) {
-                centerEpochDay = date.toEpochDay().toDouble()
-                pixelsPerDay = (pixelsPerDay * ZOOM_STEP).coerceIn(MIN_PIXELS_PER_DAY, MAX_PIXELS_PER_DAY)
-            }
-
-            val axisLineColor = Color.White.copy(alpha = if (dark) 0.12f else 0.35f)
+            val axisLineColor = colors.onSurface.copy(alpha = 0.45f)
 
             Canvas(
                 Modifier
@@ -219,10 +157,9 @@ fun TimelineCanvas(
                     .pointerInput(timeline.id, width, height) {
                         detectTransformGestures { centroid, pan, zoom, _ ->
                             val focusY = centroid.y - height / 2f
-                            val dateAtFocus = centerEpochDay - focusY / pixelsPerDay
-                            val newPpd = (pixelsPerDay * zoom).coerceIn(MIN_PIXELS_PER_DAY, MAX_PIXELS_PER_DAY)
-                            centerEpochDay = dateAtFocus + (focusY + pan.y) / newPpd
-                            pixelsPerDay = newPpd
+                            val dateAtFocus = state.centerEpochDay - focusY / state.pixelsPerDay
+                            val newPpd = TimelineScale.clamp(state.pixelsPerDay * zoom, density.density)
+                            state.jumpTo(dateAtFocus + (focusY + pan.y) / newPpd, newPpd)
                         }
                     }
                     .pointerInput(timeline.id, width, height) {
@@ -232,7 +169,7 @@ fun TimelineCanvas(
                             }
                             val card = latestPlacements.minByOrNull { abs(it.axisY - pos.y) }
                             if (card != null && abs(card.axisY - pos.y) < hitSlopPx) {
-                                currentOnCardTap(card.card)
+                                currentOnCardTap(card.card, null)
                                 return@detectTapGestures
                             }
                             val zoomTargets = latestLayout.dots.map { yOfDate(it.anchorDate) } +
@@ -246,11 +183,9 @@ fun TimelineCanvas(
                         }
                     },
             ) {
-                if (background == TimelineBackground.Default) drawRect(brush = backgroundBrush)
-
                 drawAxis(centerX, height, axisLineColor)
                 ticks.forEach { (date, label) ->
-                    drawTick(centerX, yOfDate(date), tickUnit, label, measurer, colors, dark)
+                    drawTick(centerX, yOfDate(date), tickUnit, label, measurer, colors, glass)
                 }
 
                 (layout.sideCards.map { it.card } + layout.dots).forEach { card ->
@@ -278,11 +213,11 @@ fun TimelineCanvas(
 
                 layout.counts.forEach { group ->
                     val y = yOfDate(periodDate(group.anchor))
-                    if (visible(y)) drawCount(centerX, y, "+${group.count}", measurer, colors, dark)
+                    if (visible(y)) drawCount(centerX, y, "+${group.count}", measurer, colors, glass)
                 }
 
-                drawStart(Offset(centerX, yOfDate(timeline.start)), colors.outline, dark)
-                drawToday(centerX, width, yOfDate(today), todayLabel, measurer, colors, dark)
+                drawStart(Offset(centerX, yOfDate(timeline.start)), colors.outline, glass)
+                drawToday(centerX, width, yOfDate(today), todayLabel, measurer, colors)
             }
 
             val slotWidthDp = with(density) { cardWidthPx.toDp() }
@@ -291,6 +226,7 @@ fun TimelineCanvas(
                 val left = if (placed.onRight) centerX + axisGapPx else centerX - axisGapPx - cardWidthPx
                 val top = placed.cardCenterY - cardHeightPx / 2f
                 key(placed.card.id) {
+                    val place = remember { CardPlace() }
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
@@ -301,47 +237,34 @@ fun TimelineCanvas(
                         CardView(
                             card = placed.card,
                             onRight = placed.onRight,
-                            onClick = { currentOnCardTap(placed.card) },
+                            onClick = { currentOnCardTap(placed.card, place.bounds()) },
                             compact = compactById[placed.card.id] == true,
-                            modifier = Modifier.width(slotWidthDp * cardScale(placed.card.importance)),
+                            showWeather = view == ZoomView.Day,
+                            modifier = Modifier
+                                .width(slotWidthDp * cardScale(placed.card.importance))
+                                .onPlaced { place.touchArea = it }
+                                .weatherOnEdge(motion, seed = placed.card.id.toInt(), top = place::bodyTop),
+                            onBodyPlaced = { place.body = it },
                         )
                     }
                 }
             }
-
-            ZoomControls(
-                onZoomIn = {
-                    pixelsPerDay = (pixelsPerDay * ZOOM_STEP).coerceIn(MIN_PIXELS_PER_DAY, MAX_PIXELS_PER_DAY)
-                },
-                onZoomOut = {
-                    pixelsPerDay = (pixelsPerDay / ZOOM_STEP).coerceIn(MIN_PIXELS_PER_DAY, MAX_PIXELS_PER_DAY)
-                },
-                onNow = ::showNow,
-                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-            )
         }
     }
 }
 
-@Composable
-private fun ZoomControls(
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onNow: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SmallFloatingActionButton(onClick = onZoomIn) {
-            Icon(painterResource(R.drawable.ic_zoom_in), contentDescription = stringResource(R.string.zoom_in))
-        }
-        SmallFloatingActionButton(onClick = onZoomOut) {
-            Icon(painterResource(R.drawable.ic_zoom_out), contentDescription = stringResource(R.string.zoom_out))
-        }
-        ExtendedFloatingActionButton(onClick = onNow) {
-            Icon(painterResource(R.drawable.ic_today), contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.now))
-        }
+/** Remembers where a card was last placed, without recomposing when it moves. */
+private class CardPlace {
+    var touchArea: LayoutCoordinates? = null
+    var body: LayoutCoordinates? = null
+
+    fun bounds(): Rect? = body?.takeIf { it.isAttached }?.boundsInRoot()
+
+    /** How far the visible card starts below the top of its touch area. */
+    fun bodyTop(): Float {
+        val outer = touchArea?.takeIf { it.isAttached } ?: return 0f
+        val inner = body?.takeIf { it.isAttached } ?: return 0f
+        return outer.localPositionOf(inner, Offset.Zero).y
     }
 }
 
@@ -358,7 +281,7 @@ private fun DrawScope.drawTick(
     label: String,
     measurer: androidx.compose.ui.text.TextMeasurer,
     colors: androidx.compose.material3.ColorScheme,
-    dark: Boolean,
+    glass: Glass,
 ) {
     val half = when (unit) {
         TickUnit.Decade, TickUnit.Century -> 16.dp.toPx()
@@ -366,16 +289,15 @@ private fun DrawScope.drawTick(
         TickUnit.Month -> 9.dp.toPx()
         else -> 6.dp.toPx()
     }
-    val tickColor = Color.White.copy(alpha = if (dark) 0.20f else 0.45f)
+    val tickColor = colors.onSurface.copy(alpha = 0.45f)
     drawLine(tickColor, Offset(centerX - half, y), Offset(centerX + half, y), 1.dp.toPx())
-    val textColor = if (dark) Color.White.copy(alpha = 0.70f) else colors.onSurfaceVariant
+    val textColor = colors.onSurfaceVariant
     val lay = measurer.measure(label, TextStyle(fontSize = 11.sp, color = textColor))
     val w = lay.size.width.toFloat()
     val h = lay.size.height.toFloat()
     val padX = 5.dp.toPx()
-    val bgColor = if (dark) Color(0xFF152238).copy(alpha = 0.70f) else Color.White.copy(alpha = 0.55f)
     drawRoundRect(
-        color = bgColor,
+        color = glass.panel,
         topLeft = Offset(centerX - w / 2f - padX, y - h / 2f),
         size = Size(w + padX * 2, h),
         cornerRadius = CornerRadius(h / 2f),
@@ -402,17 +324,16 @@ private fun DrawScope.drawCount(
     text: String,
     measurer: androidx.compose.ui.text.TextMeasurer,
     colors: androidx.compose.material3.ColorScheme,
-    dark: Boolean,
+    glass: Glass,
 ) {
-    val textColor = if (dark) Color.White.copy(alpha = 0.80f) else colors.onSecondaryContainer
+    val textColor = colors.onSurface
     val lay = measurer.measure(text, TextStyle(fontSize = 11.sp, color = textColor))
     val w = lay.size.width.toFloat()
     val h = lay.size.height.toFloat()
     val padX = 7.dp.toPx()
     val left = centerX + 14.dp.toPx()
-    val bgColor = if (dark) Color(0xFF1A2538).copy(alpha = 0.75f) else Color.White.copy(alpha = 0.65f)
     drawRoundRect(
-        color = bgColor,
+        color = glass.panel,
         topLeft = Offset(left, y - h / 2f - 2.dp.toPx()),
         size = Size(w + padX * 2, h + 4.dp.toPx()),
         cornerRadius = CornerRadius((h + 4.dp.toPx()) / 2f),
@@ -420,9 +341,8 @@ private fun DrawScope.drawCount(
     drawText(lay, topLeft = Offset(left + padX, y - h / 2f))
 }
 
-private fun DrawScope.drawStart(center: Offset, color: Color, dark: Boolean) {
-    val bg = if (dark) Color(0xFF0B1929).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f)
-    drawCircle(bg, 6.dp.toPx(), center)
+private fun DrawScope.drawStart(center: Offset, color: Color, glass: Glass) {
+    drawCircle(glass.panel, 6.dp.toPx(), center)
     drawCircle(color, 6.dp.toPx(), center, style = Stroke(width = 2.dp.toPx()))
 }
 
@@ -433,7 +353,6 @@ private fun DrawScope.drawToday(
     label: String,
     measurer: androidx.compose.ui.text.TextMeasurer,
     colors: androidx.compose.material3.ColorScheme,
-    dark: Boolean,
 ) {
     drawLine(colors.primary.copy(alpha = 0.35f), Offset(0f, y), Offset(width, y), 1.dp.toPx())
     val lay = measurer.measure(label, TextStyle(fontSize = 12.sp, color = colors.onPrimary))
@@ -442,15 +361,14 @@ private fun DrawScope.drawToday(
     val padX = 8.dp.toPx()
     val boxLeft = centerX - w - padX * 2 - 12.dp.toPx()
     drawRoundRect(
-        color = colors.primary.copy(alpha = 0.85f),
+        color = colors.primary,
         topLeft = Offset(boxLeft, y - h / 2f - 2.dp.toPx()),
         size = Size(w + padX * 2, h + 4.dp.toPx()),
         cornerRadius = CornerRadius((h + 4.dp.toPx()) / 2f),
     )
     drawText(lay, topLeft = Offset(boxLeft + padX, y - h / 2f))
     drawCircle(colors.primary, 8.dp.toPx(), Offset(centerX, y))
-    val innerBg = Color.White.copy(alpha = if (dark) 0.60f else 0.85f)
-    drawCircle(innerBg, 3.5.dp.toPx(), Offset(centerX, y))
+    drawCircle(colors.onPrimary, 3.5.dp.toPx(), Offset(centerX, y))
 }
 
 private fun formatterFor(unit: TickUnit, locale: Locale): DateTimeFormatter {

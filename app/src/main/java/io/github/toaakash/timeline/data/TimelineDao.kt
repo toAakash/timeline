@@ -50,19 +50,85 @@ interface TimelineDao {
     @Query("UPDATE cards SET timelineId = :newTimelineId WHERE id = :cardId")
     suspend fun moveCard(cardId: Long, newTimelineId: String)
 
+    @Query("SELECT * FROM homes WHERE timelineId = :timelineId ORDER BY startEpochDay, id")
+    fun observeHomes(timelineId: String): Flow<List<HomeEntity>>
+
+    @Query("SELECT * FROM homes WHERE timelineId = :timelineId ORDER BY startEpochDay, id")
+    suspend fun homesOnce(timelineId: String): List<HomeEntity>
+
+    @Upsert
+    suspend fun upsertHome(home: HomeEntity)
+
+    @Insert
+    suspend fun insertHomes(homes: List<HomeEntity>)
+
+    @Query("DELETE FROM homes WHERE id = :id")
+    suspend fun deleteHome(id: Long)
+
+    @Query("SELECT * FROM background_ranges WHERE timelineId = :timelineId ORDER BY rank")
+    fun observeRanges(timelineId: String): Flow<List<BackgroundRangeEntity>>
+
+    @Query("SELECT * FROM background_ranges WHERE timelineId = :timelineId ORDER BY rank")
+    suspend fun rangesOnce(timelineId: String): List<BackgroundRangeEntity>
+
+    @Query("SELECT COALESCE(MAX(rank), 0) FROM background_ranges")
+    suspend fun maxRangeRank(): Long
+
+    @Upsert
+    suspend fun upsertRange(range: BackgroundRangeEntity)
+
+    @Insert
+    suspend fun insertRanges(ranges: List<BackgroundRangeEntity>)
+
+    @Query("DELETE FROM background_ranges WHERE id = :id")
+    suspend fun deleteRange(id: Long)
+
+    @Query("UPDATE timelines SET backgroundMode = :mode WHERE id = :timelineId")
+    suspend fun setBackgroundMode(timelineId: String, mode: String)
+
+    @Query("UPDATE timelines SET background = :background WHERE id = :timelineId")
+    suspend fun setBackground(timelineId: String, background: String)
+
+    @Query("UPDATE timelines SET background = :to WHERE background = :from")
+    suspend fun replaceBackground(from: String, to: String)
+
+    @Query("UPDATE background_ranges SET background = :to WHERE background = :from")
+    suspend fun replaceRangeBackground(from: String, to: String)
+
+    @Query("SELECT * FROM background_photos ORDER BY addedAt")
+    fun observePhotos(): Flow<List<BackgroundPhotoEntity>>
+
+    @Upsert
+    suspend fun upsertPhoto(photo: BackgroundPhotoEntity)
+
+    @Query("DELETE FROM background_photos WHERE file = :file")
+    suspend fun deletePhotoRow(file: String)
+
+    /** Forgets an uploaded photo. Whatever used it goes back to [fallback]. */
+    @Transaction
+    suspend fun removePhoto(file: String, background: String, fallback: String) {
+        replaceBackground(from = background, to = fallback)
+        replaceRangeBackground(from = background, to = fallback)
+        deletePhotoRow(file)
+    }
+
     /**
      * Applies an import in one transaction so a failure leaves the database untouched (F25).
-     * Timelines in [replaceIds] are deleted first (cascading to their cards), then every timeline
-     * and card is inserted.
+     * Timelines in [replaceIds] are deleted first (cascading to all they hold), then everything in
+     * the import is inserted.
      */
     @Transaction
     suspend fun importAll(
         timelines: List<TimelineEntity>,
         cards: List<CardEntity>,
+        homes: List<HomeEntity>,
+        ranges: List<BackgroundRangeEntity>,
         replaceIds: List<String>,
     ) {
         replaceIds.forEach { deleteTimeline(it) }
         timelines.forEach { upsertTimeline(it) }
         insertCards(cards)
+        insertHomes(homes)
+        insertRanges(ranges)
     }
 }

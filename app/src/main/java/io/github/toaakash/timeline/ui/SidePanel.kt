@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
@@ -20,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,6 +52,9 @@ fun SidePanel(
     onEditBackground: () -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onOpenHomes: () -> Unit,
+    movingWeather: Boolean,
+    onMovingWeatherChange: (Boolean) -> Unit,
 ) {
     val isOpen = drawerState.targetValue == DrawerValue.Open
     ModalDrawerSheet(
@@ -81,6 +86,8 @@ fun SidePanel(
             Column(Modifier.slideIn(isOpen, order = 1)) {
                 Heading(stringResource(R.string.appearance))
                 ActionRow(R.drawable.ic_image, stringResource(R.string.timeline_background), onEditBackground)
+                ActionRow(R.drawable.ic_home, stringResource(R.string.homes), onOpenHomes)
+                MovingWeatherRow(movingWeather, onMovingWeatherChange)
                 Column(Modifier.selectableGroup()) {
                     ThemeMode.entries.forEach { mode ->
                         ThemeModeRow(
@@ -187,6 +194,29 @@ private fun ThemeModeRow(mode: ThemeMode, selected: Boolean, onClick: () -> Unit
     ) {
         RadioButton(selected = selected, onClick = null)
         Text(text = stringResource(mode.title), modifier = Modifier.padding(start = 16.dp))
+    }
+}
+
+/** Turns moving weather off for anyone who wants a still background (N19). */
+@Composable
+private fun MovingWeatherRow(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.moving_weather), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.moving_weather_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = on, onCheckedChange = null, modifier = Modifier.padding(start = 16.dp))
     }
 }
 

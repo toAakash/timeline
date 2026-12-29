@@ -6,18 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.toaakash.timeline.data.ImageStore
-import io.github.toaakash.timeline.ui.BackgroundSettings
-import io.github.toaakash.timeline.ui.BackgroundStore
+import io.github.toaakash.timeline.ui.BackgroundActions
 import io.github.toaakash.timeline.ui.HomeScreen
-import io.github.toaakash.timeline.ui.TimelineBackground
+import io.github.toaakash.timeline.ui.MovingWeatherStore
 import io.github.toaakash.timeline.ui.ThemeModeStore
 import io.github.toaakash.timeline.ui.TimelineTheme
 import io.github.toaakash.timeline.ui.isDark
@@ -27,25 +24,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val themeModeStore = ThemeModeStore(this)
-        val backgroundStore = BackgroundStore(this)
-        val imageStore = ImageStore(this)
+        val movingWeatherStore = MovingWeatherStore(this)
         setContent {
             var themeMode by remember { mutableStateOf(themeModeStore.load()) }
-            var backgroundSettings by remember { mutableStateOf(backgroundStore.load()) }
-            fun updateBackground(settings: BackgroundSettings) {
-                backgroundSettings = settings
-                backgroundStore.save(settings)
-            }
+            var movingWeather by remember { mutableStateOf(movingWeatherStore.load()) }
             val viewModel: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(applicationContext))
             val timelines by viewModel.timelines.collectAsStateWithLifecycle()
             val selected by viewModel.selected.collectAsStateWithLifecycle()
             val cards by viewModel.cards.collectAsStateWithLifecycle()
+            val homes by viewModel.homes.collectAsStateWithLifecycle()
+            val ranges by viewModel.backgroundRanges.collectAsStateWithLifecycle()
+            val photos by viewModel.backgroundPhotos.collectAsStateWithLifecycle()
 
-            val dark = themeMode.isDark()
-            LaunchedEffect(dark) { matchSystemBars(dark) }
-            TimelineTheme(dark) {
+            TimelineTheme(themeMode.isDark()) {
                 val current = selected
-                if (current != null) {
+                val loadedPhotos = photos
+                if (current != null && loadedPhotos != null) {
                     HomeScreen(
                         timelines = timelines,
                         selected = current,
@@ -61,19 +55,32 @@ class MainActivity : ComponentActivity() {
                             themeMode = it
                             themeModeStore.save(it)
                         },
-                        backgroundSettings = backgroundSettings,
-                        onBackgroundSelect = { updateBackground(backgroundSettings.copy(active = it)) },
-                        onBackgroundUploaded = { file ->
-                            backgroundSettings.customFile?.let(imageStore::delete)
-                            updateBackground(BackgroundSettings(TimelineBackground.Custom(file), file))
+                        homes = homes,
+                        onSaveHome = { viewModel.saveHome(it) },
+                        onDeleteHome = { viewModel.deleteHome(it) },
+                        backgroundRanges = ranges,
+                        backgroundPhotos = loadedPhotos,
+                        backgroundActions = BackgroundActions(
+                            onMode = { viewModel.setBackgroundMode(current.id, it) },
+                            onMain = { viewModel.setBackground(current.id, it) },
+                            onSaveRange = { viewModel.saveBackgroundRange(it) },
+                            onDeleteRange = { viewModel.deleteBackgroundRange(it) },
+                            onPhotoAdded = { viewModel.addBackgroundPhoto(it) },
+                            onPhotoRemoved = { viewModel.removeBackgroundPhoto(it) },
+                        ),
+                        movingWeather = movingWeather,
+                        onMovingWeatherChange = {
+                            movingWeather = it
+                            movingWeatherStore.save(it)
                         },
+                        onDarkBars = ::matchSystemBars,
                     )
                 }
             }
         }
     }
 
-    /** Keeps the status and navigation bar icons readable when the app overrides the phone's mode. */
+    /** Keeps the status and navigation bar icons readable over the photo, or when the app overrides the phone's mode. */
     private fun matchSystemBars(dark: Boolean) = enableEdgeToEdge(
         statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
         navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },

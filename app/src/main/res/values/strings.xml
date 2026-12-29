@@ -103,8 +103,6 @@
     <string name="card_photo">Photo %1$d of %2$d</string>
 
     <!-- Zoom controls (F12, F17, N12) -->
-    <string name="zoom_in">Zoom in</string>
-    <string name="zoom_out">Zoom out</string>
     <string name="now">Now</string>
 
     <!-- Export and import (F22–F27, N7) -->
@@ -127,11 +125,11 @@
     <!-- Timeline background -->
     <string name="timeline_background">Timeline background</string>
     <string name="bg_default">Default</string>
-    <string name="bg_photo_1">Photo 1</string>
-    <string name="bg_photo_2">Photo 2</string>
-    <string name="bg_photo_3">Photo 3</string>
-    <string name="bg_photo_4">Photo 4</string>
-    <string name="bg_photo_5">Photo 5</string>
+    <string name="bg_photo_1">Dusk road</string>
+    <string name="bg_photo_2">Meadow</string>
+    <string name="bg_photo_3">Under the sea</string>
+    <string name="bg_photo_4">Ship at sea</string>
+    <string name="bg_photo_5">Flight</string>
     <string name="bg_sunset">Sunset</string>
     <string name="bg_night">Night</string>
     <string name="bg_forest">Forest</string>
@@ -139,7 +137,6 @@
     <string name="bg_custom">My photo</string>
     <string name="bg_upload">Upload</string>
     <string name="bg_failed">Could not use that photo</string>
-    <string name="done">Done</string>
     <string name="crop_title">Crop background</string>
     <string name="crop_hint">Drag and pinch to frame the part you want</string>
     <string name="crop_use">Use as background</string>
@@ -149,4 +146,81 @@
     <string name="theme_system">Same as phone</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+
+    <!-- Seasons from the built-in table (F65) -->
+    <string name="season_snow">Winter, snow</string>
+    <string name="season_spring">Spring, blossom</string>
+    <string name="season_summer">Summer, sun</string>
+    <string name="season_autumn">Autumn, falling leaves</string>
+    <string name="season_monsoon">Monsoon, heavy rain</string>
+    <string name="season_hot_season">Hot season, strong sun</string>
+    <string name="season_misty_winter">Winter, misty mornings</string>
+    <string name="season_after_rains">After the rains, clear skies</string>
+    <string name="season_rainy_winter">Winter, rain</string>
+    <string name="season_rainy_season">Rainy season</string>
+    <string name="season_showers">Warm, passing showers</string>
+    <string name="season_dry_season">Dry season, clear skies</string>
+    <string name="season_mild_winter">Mild winter, clear skies</string>
+    <string name="season_dusty_wind">Dry season, dusty wind</string>
+
+    <!-- Weather on a day card (F68) -->
+    <string name="weather_sunny">Sunny</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_storm">Storm</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_windy">Windy</string>
+    <string name="weather_from_card">%1$s, from your card</string>
+    <string name="weather_that_day">Weather that day</string>
+
+    <!-- Homes (F58–F62) -->
+    <string name="homes">Homes</string>
+    <string name="homes_hint">Where you lived sets the weather in %1$s.</string>
+    <string name="homes_empty">Add where you live to see its seasons move over your timeline.</string>
+    <string name="set_home">Add your home for seasonal weather</string>
+    <string name="add_home">Add a home</string>
+    <string name="edit_home">Edit home</string>
+    <string name="home_country">Country</string>
+    <string name="choose_country">Choose a country</string>
+    <string name="search_countries">Search countries</string>
+    <string name="no_country_found">No match. More countries can be added later.</string>
+    <string name="home_from">Lived here from</string>
+    <string name="home_until">%1$s to %2$s</string>
+    <string name="home_until_today">%1$s to today</string>
+    <string name="open_homes">Open homes</string>
+    <string name="change">Change</string>
+    <string name="remove">Remove</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+
+    <!-- Moving weather (N19) -->
+    <string name="moving_weather">Moving weather</string>
+    <string name="moving_weather_hint">Rain, snow, wind and more over your photo. Pauses in battery saver.</string>
+
+    <!-- Zoom bar -->
+    <string name="zoom_level">Zoom level</string>
+    <string name="zoom_decade">Decade</string>
+
+    <!-- Background by date (F44–F52) -->
+    <string name="background">Background</string>
+    <string name="bg_one_photo">One photo</string>
+    <string name="bg_by_dates">By dates</string>
+    <string name="bg_one_hint">This photo stays behind the whole timeline.</string>
+    <string name="bg_dates_empty">Add dates to give part of your timeline its own photo.</string>
+    <string name="bg_other_dates">All other dates</string>
+    <string name="bg_add_dates">Add dates</string>
+    <string name="bg_edit_dates">Edit dates</string>
+    <string name="bg_from">From</string>
+    <string name="bg_to">To</string>
+    <string name="bg_for_dates">Photo for these dates</string>
+    <string name="bg_for_other_dates">Photo for dates you have not set</string>
+    <string name="bg_dates_span">%1$s to %2$s</string>
+    <string name="bg_end_before_start">The end date needs to be on or after the start date.</string>
+    <string name="bg_overlap">This overlaps %1$s (%2$s). This photo will show on the shared dates.</string>
+    <string name="bg_missing">Photo not on this phone</string>
+    <string name="bg_missing_import">Some background photos were not in the file. Those dates use the default background.</string>
+    <string name="bg_remove_photo">Remove %1$s from the app?</string>
+    <string name="bg_remove_photo_text">Any timeline that uses this photo goes back to the default background.</string>
+    <string name="bg_custom_n">My photo %1$d</string>
 </resources>

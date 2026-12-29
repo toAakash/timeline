@@ -13,6 +13,8 @@ data class TimelineEntity(
     val name: String,
     val startEpochDay: Long,
     val position: Int,
+    @ColumnInfo(defaultValue = "'OnePhoto'") val backgroundMode: String = "OnePhoto",
+    @ColumnInfo(defaultValue = "'default'") val background: String = "default",
 )
 
 /**
@@ -49,4 +51,60 @@ data class CardEntity(
     val timeMinuteOfDay: Int?,
     @ColumnInfo(defaultValue = "''") val images: String = "",
     val createdAt: Long,
+    val weather: String? = null,
+)
+
+/** Where the user lived from a date on (F58). Deleting a timeline cascades to its homes. */
+@Entity(
+    tableName = "homes",
+    foreignKeys = [
+        ForeignKey(
+            entity = TimelineEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["timelineId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("timelineId")],
+)
+data class HomeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val timelineId: String,
+    val country: String,
+    val startEpochDay: Long,
+)
+
+/** A photo for a range of dates (F46). Deleting a timeline cascades to its ranges. */
+@Entity(
+    tableName = "background_ranges",
+    foreignKeys = [
+        ForeignKey(
+            entity = TimelineEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["timelineId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("timelineId")],
+)
+data class BackgroundRangeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val timelineId: String,
+    val startEpochDay: Long,
+    val endEpochDay: Long,
+    val background: String,
+    val rank: Long,
+)
+
+/**
+ * An uploaded background photo (F51), shared by all timelines, with the colours worked out from it
+ * when it was added (F56). [file] is a name in the app's private image store.
+ */
+@Entity(tableName = "background_photos")
+data class BackgroundPhotoEntity(
+    @PrimaryKey val file: String,
+    val addedAt: Long,
+    val light: Boolean,
+    val panel: Int,
+    val accent: Int,
 )

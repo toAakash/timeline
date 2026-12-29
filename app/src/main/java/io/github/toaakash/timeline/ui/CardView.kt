@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,24 +59,25 @@ fun CardView(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    showWeather: Boolean = false,
+    // The visible card, which is smaller than its touch area when only the title shows.
+    onBodyPlaced: (LayoutCoordinates) -> Unit = {},
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val glass = LocalGlass.current
     val accent = card.color.accent()
     val scale = cardScale(card.importance)
-    val glassColor =
-        if (dark) Color(0xFF1A2538).copy(alpha = 0.72f)
-        else Color.White.copy(alpha = 0.70f)
     val titleSize = 16f * scale
     val detailSize = 12f * scale
 
     Surface(
         onClick = onClick,
         shape = cardShape(card.type, card.isRange, onRight, scale),
-        color = glassColor,
-        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.30f)),
+        color = glass.panel,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(0.75.dp, glass.edge),
         modifier = modifier,
     ) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
+        Row(Modifier.onPlaced(onBodyPlaced).height(IntrinsicSize.Min)) {
             if (card.isRange && !onRight) RangeBar(accent, scale)
             Row(
                 modifier = Modifier
@@ -110,7 +114,16 @@ fun CardView(
                             fontWeight = titleWeight(card.importance),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        card.weather?.takeIf { showWeather }?.let { weather ->
+                            Icon(
+                                painter = painterResource(weather.icon),
+                                contentDescription = stringResource(weather.label),
+                                tint = accent,
+                                modifier = Modifier.size((titleSize * 1.3f).dp),
+                            )
+                        }
                     }
                     if (!compact) {
                         Text(

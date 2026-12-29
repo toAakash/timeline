@@ -1,4 +1,4 @@
-package io.github.toaakash.timeline.ui
+package io.github.toaakash.timeline.timeline
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

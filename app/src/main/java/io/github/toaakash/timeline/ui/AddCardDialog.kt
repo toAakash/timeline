@@ -458,7 +458,7 @@ private fun ColorRow(selected: CardColor, onSelect: (CardColor) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CardDatePicker(
+internal fun CardDatePicker(
     initialEpochDay: Long,
     onDismiss: () -> Unit,
     onPicked: (Long) -> Unit,

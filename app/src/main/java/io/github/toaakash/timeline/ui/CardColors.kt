@@ -14,7 +14,7 @@ import io.github.toaakash.timeline.timeline.CardColor
 internal fun CardColor.accent(dark: Boolean, primary: Color): Color = when (this) {
     CardColor.Default -> primary
     CardColor.Red -> if (dark) Color(0xFFEF9A9A) else Color(0xFFC62828)
-    CardColor.Orange -> if (dark) Color(0xFFFFB74D) else Color(0xFFE65100)
+    CardColor.Orange -> if (dark) Color(0xFFFFB74D) else Color(0xFFB84300)
     CardColor.Green -> if (dark) Color(0xFFA5D6A7) else Color(0xFF2E7D32)
     CardColor.Teal -> if (dark) Color(0xFF80CBC4) else Color(0xFF00695C)
     CardColor.Blue -> if (dark) Color(0xFF90CAF9) else Color(0xFF1565C0)

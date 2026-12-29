@@ -1,9 +1,7 @@
-package io.github.toaakash.timeline.ui
+package io.github.toaakash.timeline.timeline
 
-import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.core.content.edit
 import io.github.toaakash.timeline.R
 
 /**
@@ -36,12 +34,6 @@ sealed interface TimelineBackground {
     data class Custom(val file: String) : TimelineBackground
 }
 
-/** The active background, plus the user's uploaded photo (kept even while another background is active). */
-data class BackgroundSettings(
-    val active: TimelineBackground = TimelineBackground.Default,
-    val customFile: String? = null,
-)
-
 internal fun TimelineBackground.encode(): String = when (this) {
     TimelineBackground.Default -> "default"
     is TimelineBackground.Preset -> "preset:${preset.id}"
@@ -57,24 +49,4 @@ internal fun parseBackground(text: String?): TimelineBackground = when {
         text.removePrefix("custom:").takeIf { it.isNotBlank() }
             ?.let { TimelineBackground.Custom(it) } ?: TimelineBackground.Default
     else -> TimelineBackground.Default
-}
-
-/** Keeps the [BackgroundSettings] between launches. */
-class BackgroundStore(context: Context) {
-    private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-
-    fun load(): BackgroundSettings = BackgroundSettings(
-        active = parseBackground(preferences.getString(KEY_ACTIVE, null)),
-        customFile = preferences.getString(KEY_CUSTOM, null),
-    )
-
-    fun save(settings: BackgroundSettings) = preferences.edit {
-        putString(KEY_ACTIVE, settings.active.encode())
-        if (settings.customFile == null) remove(KEY_CUSTOM) else putString(KEY_CUSTOM, settings.customFile)
-    }
-
-    private companion object {
-        const val KEY_ACTIVE = "background"
-        const val KEY_CUSTOM = "background_custom"
-    }
 }

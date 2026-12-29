@@ -38,12 +38,20 @@ data class Card(
     val time: LocalTime? = null,
     val images: List<String> = emptyList(),
     val createdAt: Long = 0L,
+    // Weather on the day itself (F68). Only a card pinned to a single day can have it (F69).
+    val weather: CardWeather? = null,
 ) {
     /** The image shown on the card itself, or null if the card has none. */
     val previewImage: String? get() = images.firstOrNull()
 
     /** Whether this card spans a range of dates rather than sitting on a single period. */
     val isRange: Boolean get() = end != null && end.spanEnd.isAfter(start.spanStart)
+
+    /** Whether this card is pinned to a single day, and so can record that day's weather (F69). */
+    val canHaveWeather: Boolean get() = !isRange && start.precision == DatePrecision.Day
+
+    /** This card without weather that it can't have, such as after its date became a whole month. */
+    fun withValidWeather(): Card = if (weather == null || canHaveWeather) this else copy(weather = null)
 
     /** The day the card is drawn against on the axis: the first day of its (start) period. */
     val anchorDate: LocalDate get() = start.spanStart
