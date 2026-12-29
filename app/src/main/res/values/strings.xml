@@ -1,0 +1,463 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Timeline</string>
+    <string name="tab_zoomable_timeline">Timeline</string>
+    <string name="tab_memories">Memories</string>
+    <string name="today">Today</string>
+    <string name="memories_empty">Add some cards and your memories will show up here.</string>
+    <string name="memories_now">Happening now</string>
+    <string name="memories_upcoming">Coming up</string>
+    <string name="memories_recent">Recently</string>
+    <string name="memories_random">From your past</string>
+    <string name="memories_shuffle">Shuffle</string>
+    <string name="memories_nothing_upcoming">Nothing coming up yet.</string>
+    <string name="memories_nothing_recent">Nothing recent.</string>
+    <string name="memory_ongoing">Ongoing</string>
+    <string name="relative_today">Today</string>
+    <string name="relative_past">%1$s ago</string>
+    <string name="relative_future">in %1$s</string>
+    <plurals name="relative_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="one">%d week</item>
+        <item quantity="other">%d weeks</item>
+    </plurals>
+    <plurals name="relative_months">
+        <item quantity="one">%d month</item>
+        <item quantity="other">%d months</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="one">%d year</item>
+        <item quantity="other">%d years</item>
+    </plurals>
+    <string name="open_side_panel">Open side panel</string>
+    <string name="side_panel_title">Timelines</string>
+    <string name="add_timeline">Add timeline</string>
+    <string name="add_timeline_title">New timeline</string>
+    <string name="timeline_name">Name</string>
+    <string name="timeline_start_date">Birth or start date</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="add">Add</string>
+
+    <!-- Card types (F2) -->
+    <string name="type_thought">Thought</string>
+    <string name="type_event">Event</string>
+    <string name="type_phase">Phase</string>
+    <string name="type_milestone">Milestone</string>
+    <string name="type_birthday">Birthday</string>
+    <string name="type_anniversary">Anniversary</string>
+
+    <!-- Importance 1..5 (F11) -->
+    <string name="importance_1">Minor</string>
+    <string name="importance_2">Normal</string>
+    <string name="importance_3">Notable</string>
+    <string name="importance_4">Major</string>
+    <string name="importance_5">Life event</string>
+    <string name="importance_level">Importance %1$d of %2$d</string>
+
+    <!-- Date precision (F6) -->
+    <string name="precision_day">Day</string>
+    <string name="precision_week">Week</string>
+    <string name="precision_month">Month</string>
+    <string name="precision_year">Year</string>
+    <string name="week_of">Week of %1$s</string>
+
+    <!-- Card colour themes (F41) -->
+    <string name="color_default">Default</string>
+    <string name="color_red">Red</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_green">Green</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_pink">Pink</string>
+
+    <!-- Add card dialog -->
+    <string name="add_card">Add card</string>
+    <string name="add_card_title">New card</string>
+    <string name="add_here">Add here</string>
+    <string name="card_title">Title</string>
+    <string name="card_type">Type</string>
+    <string name="card_importance">Importance</string>
+    <string name="card_color">Colour</string>
+    <string name="card_date">Date</string>
+    <string name="card_spans_range">Spans a range of dates</string>
+    <string name="card_end_date">End date</string>
+    <string name="card_emoji">Emoji</string>
+    <string name="card_tags">Tags (comma separated)</string>
+    <string name="card_notes">Notes</string>
+
+    <!-- Editing a card and its photos (F5) -->
+    <string name="edit_card_title">Edit card</string>
+    <string name="edit">Edit</string>
+    <string name="save">Save</string>
+    <string name="card_photos">Photos (%1$d/%2$d)</string>
+    <string name="card_photos_hint">The first photo is shown on the card. Tap the star on another photo to use it instead.</string>
+    <string name="add_photos">Add photos</string>
+    <string name="set_preview">Use as preview photo</string>
+    <string name="preview_photo">Preview photo</string>
+    <string name="remove_photo">Remove photo</string>
+    <string name="photo_failed">Could not add that photo</string>
+    <string name="photos_adding">Adding photo %1$d of %2$d…</string>
+    <string name="photos_full">A card can hold %1$d photos. The rest were not added.</string>
+    <string name="card_photo">Photo %1$d of %2$d</string>
+
+    <!-- Zoom controls (F12, F17, N12) -->
+    <string name="now">Now</string>
+
+    <!-- Export and import (F22–F27, N7) -->
+    <string name="backup_and_privacy">Backup and privacy</string>
+    <string name="export">Export…</string>
+    <string name="import_bundle">Import…</string>
+    <string name="export_warning">The file holds your cards, photos and voice notes. Without a password, anyone who has it can read them.</string>
+    <string name="export_this">This timeline (%1$s)</string>
+    <string name="export_all">All timelines</string>
+    <string name="export_done">Exported</string>
+    <string name="export_failed">Could not write the file</string>
+    <string name="import_preview_title">Import this bundle?</string>
+    <string name="import_card_count">%1$d cards</string>
+    <string name="import_conflict">A timeline with the same id already exists.</string>
+    <string name="import_keep_both">Keep both</string>
+    <string name="import_replace">Replace</string>
+    <string name="import_done">Imported</string>
+    <string name="import_failed">That file isn\'t a valid Timeline bundle</string>
+    <string name="import_not_done">Could not import. Nothing was changed.</string>
+
+    <!-- Timeline background -->
+    <string name="timeline_background">Timeline background</string>
+    <string name="bg_default">Default</string>
+    <string name="bg_photo_1">Dusk road</string>
+    <string name="bg_photo_2">Meadow</string>
+    <string name="bg_photo_3">Under the sea</string>
+    <string name="bg_photo_4">Ship at sea</string>
+    <string name="bg_photo_5">Flight</string>
+    <string name="bg_sunset">Sunset</string>
+    <string name="bg_night">Night</string>
+    <string name="bg_forest">Forest</string>
+    <string name="bg_ocean">Ocean</string>
+    <string name="bg_custom">My photo</string>
+    <string name="bg_upload">Upload</string>
+    <string name="bg_failed">Could not use that photo</string>
+    <string name="crop_title">Crop background</string>
+    <string name="crop_hint">Drag and pinch to frame the part you want</string>
+    <string name="crop_use">Use as background</string>
+
+    <!-- Appearance -->
+    <string name="appearance">Appearance</string>
+    <string name="theme_system">Same as phone</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
+    <!-- Seasons from the built-in table (F65) -->
+    <string name="season_snow">Winter, snow</string>
+    <string name="season_spring">Spring, blossom</string>
+    <string name="season_summer">Summer, sun</string>
+    <string name="season_autumn">Autumn, falling leaves</string>
+    <string name="season_monsoon">Monsoon, heavy rain</string>
+    <string name="season_hot_season">Hot season, strong sun</string>
+    <string name="season_misty_winter">Winter, misty mornings</string>
+    <string name="season_after_rains">After the rains, clear skies</string>
+    <string name="season_rainy_winter">Winter, rain</string>
+    <string name="season_rainy_season">Rainy season</string>
+    <string name="season_showers">Warm, passing showers</string>
+    <string name="season_dry_season">Dry season, clear skies</string>
+    <string name="season_mild_winter">Mild winter, clear skies</string>
+    <string name="season_dusty_wind">Dry season, dusty wind</string>
+
+    <!-- Weather on a day card (F68) -->
+    <string name="weather_sunny">Sunny</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_storm">Storm</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_windy">Windy</string>
+    <string name="weather_from_card">%1$s, from your card</string>
+    <string name="weather_that_day">Weather that day</string>
+
+    <!-- Homes (F58–F62) -->
+    <string name="homes">Homes</string>
+    <string name="homes_hint">Where you lived sets the weather in %1$s.</string>
+    <string name="homes_empty">Add where you live to see its seasons move over your timeline.</string>
+    <string name="set_home">Add your home for seasonal weather</string>
+    <string name="add_home">Add a home</string>
+    <string name="edit_home">Edit home</string>
+    <string name="home_country">Country</string>
+    <string name="choose_country">Choose a country</string>
+    <string name="search_countries">Search countries</string>
+    <string name="no_country_found">No match. More countries can be added later.</string>
+    <string name="home_from">Lived here from</string>
+    <string name="home_until">%1$s to %2$s</string>
+    <string name="home_until_today">%1$s to today</string>
+    <string name="open_homes">Open homes</string>
+    <string name="change">Change</string>
+    <string name="remove">Remove</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+
+    <!-- Moving weather (N19) -->
+    <string name="moving_weather">Moving weather</string>
+    <string name="moving_weather_hint">Rain, snow, wind and more over your photo. Pauses in battery saver.</string>
+
+    <!-- Zoom bar -->
+    <string name="zoom_level">Zoom level</string>
+    <string name="zoom_decade">Decade</string>
+
+    <!-- Background by date (F44–F52) -->
+    <string name="background">Background</string>
+    <string name="bg_one_photo">One photo</string>
+    <string name="bg_by_dates">By dates</string>
+    <string name="bg_one_hint">This photo stays behind the whole timeline.</string>
+    <string name="bg_dates_empty">Add dates to give part of your timeline its own photo.</string>
+    <string name="bg_other_dates">All other dates</string>
+    <string name="bg_add_dates">Add dates</string>
+    <string name="bg_edit_dates">Edit dates</string>
+    <string name="bg_from">From</string>
+    <string name="bg_to">To</string>
+    <string name="bg_for_dates">Photo for these dates</string>
+    <string name="bg_for_other_dates">Photo for dates you have not set</string>
+    <string name="bg_dates_span">%1$s to %2$s</string>
+    <string name="bg_end_before_start">The end date needs to be on or after the start date.</string>
+    <string name="bg_overlap">This overlaps %1$s (%2$s). This photo will show on the shared dates.</string>
+    <string name="bg_missing">Photo not on this phone</string>
+    <string name="bg_missing_import">Imported, but some background photos were not in the file. Those dates use the default background.</string>
+    <string name="bg_remove_photo">Remove %1$s from the app?</string>
+    <string name="bg_remove_photo_text">Any timeline that uses this photo goes back to the default background.</string>
+    <string name="bg_custom_n">My photo %1$d</string>
+
+    <!-- Tabs and shared words -->
+    <string name="tab_journal">Journal</string>
+    <string name="tab_search">Search</string>
+    <string name="done">Done</string>
+    <string name="delete">Delete</string>
+    <string name="tomorrow">Tomorrow</string>
+    <plurals name="in_days">
+        <item quantity="one">In %d day</item>
+        <item quantity="other">In %d days</item>
+    </plurals>
+    <plurals name="card_count">
+        <item quantity="one">%d card</item>
+        <item quantity="other">%d cards</item>
+    </plurals>
+
+    <!-- Photo viewer (F73) -->
+    <string name="open_photo">Open photo %1$d of %2$d</string>
+
+    <!-- Repeats and reminders (F28, F34) -->
+    <string name="repeats_yearly">Repeats every year</string>
+    <string name="next_return">Next: %1$s</string>
+    <string name="turns_age">Turns %1$d</string>
+    <string name="turned_age">Turned %1$d</string>
+    <string name="reminders">Reminders</string>
+    <string name="reminder">Reminder</string>
+    <string name="reminder_none">None</string>
+    <string name="reminder_same_day">On the day</string>
+    <string name="reminder_day_before">1 day before</string>
+    <string name="reminder_week_before">1 week before</string>
+    <string name="reminder_custom">Custom</string>
+    <string name="reminder_days_before">Days before</string>
+    <string name="reminder_time">At %1$s</string>
+    <string name="reminder_hidden">You have a reminder</string>
+    <string name="reminder_blocked">Notifications are off for Timeline, so this reminder won\'t show. Turn them on in the phone\'s settings.</string>
+
+    <!-- Links and people (F75, F101) -->
+    <string name="linked_cards">Linked cards</string>
+    <string name="link_cards">Link cards</string>
+    <string name="find_card">Find a card</string>
+    <string name="unlink">Remove link to %1$s</string>
+    <string name="people">People</string>
+    <string name="add_person">Add a person</string>
+    <string name="edit_person">Edit person</string>
+    <string name="person_name">Name</string>
+    <string name="person_note">Note</string>
+    <string name="people_empty">Add the people in your life, then link cards to them to see your story together.</string>
+    <string name="person_no_cards">No cards with %1$s yet. Open a card, tap Edit and choose them under People.</string>
+    <string name="delete_person">Remove %1$s?</string>
+    <string name="delete_person_text">Their cards stay. They are only taken off them.</string>
+    <string name="show_on_timeline">Show on timeline</string>
+
+    <!-- Search and filters (F86, F90) -->
+    <string name="search_hint">Search cards, tags, people, journal</string>
+    <string name="search_start">Type a word, or #tag to search tags only. Search covers every timeline and your journal.</string>
+    <string name="search_nothing">Nothing found.</string>
+    <string name="clear">Clear</string>
+    <string name="filter">Filter</string>
+    <string name="filter_title">Show only</string>
+    <string name="filter_hint">Matching cards show at every zoom, whatever their importance.</string>
+    <string name="filter_tags">Tags</string>
+    <string name="filter_more">Also</string>
+    <string name="filter_repeating">Every year</string>
+    <string name="filter_photos">With photos</string>
+    <string name="filter_voice">With voice notes</string>
+    <string name="filter_saved">Saved filters</string>
+    <string name="filter_save">Save filter</string>
+    <string name="filter_name">Filter name</string>
+    <string name="filter_delete">Delete filter %1$s</string>
+    <string name="filter_active">%1$s: %2$s</string>
+    <string name="filter_clear">Clear filter</string>
+
+    <!-- Journal (F94) -->
+    <string name="journal_empty">Your journal is private to this phone. Write your first entry about today.</string>
+    <string name="journal_today">Today\'s question</string>
+    <string name="journal_another">Another question</string>
+    <string name="journal_write">Write about today</string>
+    <string name="journal_new">New entry</string>
+    <string name="journal_edit">Edit entry</string>
+    <string name="journal_text">What happened today?</string>
+    <string name="journal_mood">How was the day?</string>
+    <string name="journal_to_card">Make a card</string>
+    <string name="journal_no_text">No text</string>
+    <string name="photos">Photos</string>
+    <string name="mood_great">Great</string>
+    <string name="mood_good">Good</string>
+    <string name="mood_okay">Okay</string>
+    <string name="mood_low">Low</string>
+    <string name="mood_awful">Awful</string>
+    <string name="mood_year">Mood of the year</string>
+    <string name="mood_year_empty">Pick a mood on a journal entry and it shows up here.</string>
+    <string name="mood_none">No moods</string>
+    <string name="mood_count">%1$s: %2$d</string>
+    <string name="earlier_year">Earlier year</string>
+    <string name="later_year">Later year</string>
+    <string-array name="journal_prompts">
+        <item>What made you smile today?</item>
+        <item>What is one thing you want to remember about today?</item>
+        <item>Who did you enjoy spending time with?</item>
+        <item>What was the hardest part of today?</item>
+        <item>What did you learn today?</item>
+        <item>What are you grateful for right now?</item>
+        <item>What surprised you today?</item>
+        <item>What would you do differently?</item>
+        <item>What are you looking forward to?</item>
+        <item>What gave you energy today?</item>
+        <item>What are you worried about, and what could help?</item>
+        <item>What did you eat that was worth remembering?</item>
+        <item>What small thing went well?</item>
+        <item>Which song, book or film is on your mind?</item>
+        <item>What did you do for someone else?</item>
+        <item>What did someone do for you?</item>
+        <item>Where did you go today?</item>
+        <item>What are you proud of this week?</item>
+        <item>What did you put off, and why?</item>
+        <item>How did your body feel today?</item>
+        <item>What would you tell yourself a year ago?</item>
+        <item>What did you notice that others may have missed?</item>
+        <item>What made today different from yesterday?</item>
+        <item>What do you want more of in your life?</item>
+        <item>What can you let go of?</item>
+        <item>Describe today in three words.</item>
+        <item>What conversation stayed with you?</item>
+        <item>What would make tomorrow a good day?</item>
+        <item>What is changing in your life right now?</item>
+        <item>What did you see today that was beautiful?</item>
+        <item>What do you hope to read about today in ten years?</item>
+    </string-array>
+
+    <!-- On this day (F82) -->
+    <string name="on_this_day">On this day</string>
+    <string name="from_journal">Journal</string>
+
+    <!-- Voice notes (F107) -->
+    <string name="voice_notes">Voice notes</string>
+    <string name="voice_record">Record</string>
+    <string name="voice_stop">Stop, %1$s</string>
+    <string name="voice_play">Play voice note</string>
+    <string name="voice_stop_playing">Stop playing</string>
+    <string name="voice_remove">Remove voice note</string>
+    <string name="voice_failed">Could not record. Another app may be using the microphone.</string>
+    <string name="voice_blocked">Timeline needs the microphone to record. You can allow it in the phone\'s settings.</string>
+
+    <!-- Trash (F100) -->
+    <string name="trash">Trash</string>
+    <string name="trash_hint">Deleted cards and journal entries stay here for 30 days.</string>
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="trash_empty_action">Empty trash</string>
+    <string name="trash_empty_confirm">Delete everything in the trash for good?</string>
+    <string name="trash_forever">Delete for good</string>
+    <string name="trash_cannot_undo">This can\'t be undone.</string>
+    <string name="restore">Restore</string>
+    <string name="moved_to_trash">Moved to the trash for 30 days</string>
+    <plurals name="days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+
+    <!-- Protected and automatic backups (F112, F113) -->
+    <string name="password">Password</string>
+    <string name="password_optional">Password (optional)</string>
+    <string name="password_repeat">Repeat password</string>
+    <string name="password_differs">The two passwords are different.</string>
+    <string name="password_lost">A lost password can\'t be recovered, and the backup can\'t be opened without it.</string>
+    <string name="password_needed">This backup is protected. Enter its password.</string>
+    <string name="password_wrong">Wrong password, or the file is damaged.</string>
+    <string name="open">Open</string>
+    <string name="working">Working…</string>
+    <string name="export_contents_all">All timelines also includes your journal, people and saved filters.</string>
+    <string name="import_contents">%1$d photos, %2$d voice notes, %3$d journal entries</string>
+    <string name="auto_backup">Automatic backup</string>
+    <string name="auto_backup_hint">Saves everything to a folder on this phone. The newest 5 backups are kept.</string>
+    <string name="auto_backup_off">Off</string>
+    <string name="auto_backup_daily">Every day</string>
+    <string name="auto_backup_weekly">Every week</string>
+    <string name="auto_backup_folder">Choose a folder</string>
+    <string name="auto_backup_change_folder">Change folder</string>
+    <string name="auto_backup_in">Folder: %1$s</string>
+    <string name="auto_backup_no_folder">Choose a folder first. Backups start once there is one.</string>
+    <string name="auto_backup_set_password">Set a password</string>
+    <string name="auto_backup_remove_password">Remove password</string>
+    <string name="auto_backup_protected">Backups are protected with your password.</string>
+    <string name="auto_backup_open">Backups have no password. Anyone who can open the folder can read them.</string>
+    <string name="auto_backup_now">Back up now</string>
+    <string name="auto_backup_last">Last backup: %1$s</string>
+    <string name="auto_backup_never">No backup yet</string>
+    <string name="auto_backup_failed">The last backup did not work. Check that the folder still exists and has space, or choose it again.</string>
+
+    <!-- App lock (F108) -->
+    <string name="app_lock">App lock</string>
+    <string name="app_lock_hint">Ask for a PIN when Timeline opens, and after a minute away from it.</string>
+    <string name="app_lock_forgot">There is no way to recover a forgotten PIN. You would have to clear the app\'s data and import a backup.</string>
+    <string name="app_lock_set">Turn on</string>
+    <string name="app_lock_change">Change PIN</string>
+    <string name="app_lock_off">Turn off app lock</string>
+    <string name="app_lock_biometric">Fingerprint or face</string>
+    <string name="app_lock_hidden">Reminders and the widget hide your cards while the lock is on.</string>
+    <string name="pin">PIN</string>
+    <string name="pin_new">New PIN (%1$d to %2$d digits)</string>
+    <string name="pin_repeat">Repeat PIN</string>
+    <string name="pin_differs">The two PINs are different.</string>
+    <string name="pin_wrong">Wrong PIN</string>
+    <string name="pin_wait">Too many wrong tries. Try again in %1$s.</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock Timeline</string>
+    <string name="use_pin">Use PIN</string>
+
+    <!-- Year in review (F118) -->
+    <string name="year_review">Year in review</string>
+    <string name="year_review_title">My %1$d</string>
+    <string name="year_review_empty">Nothing here for %1$d yet.</string>
+    <string name="year_review_top">Top moments</string>
+    <string name="year_review_photos">Photos</string>
+    <string name="year_review_moods">Moods</string>
+    <string name="year_review_people">People</string>
+    <string name="year_review_stats">%1$d cards · %2$d photos · %3$d days in the journal</string>
+    <string name="save_pdf">Save PDF</string>
+    <string name="save_image">Save image</string>
+    <string name="saved">Saved</string>
+
+    <!-- Compare (F124) -->
+    <string name="compare">Compare timelines</string>
+    <string name="compare_pick">Compare %1$s with</string>
+    <string name="compare_none">Add a second timeline first, then compare the two here.</string>
+    <string name="compare_stop">Stop comparing</string>
+
+    <!-- Widget (F121) -->
+    <string name="widget_name">Today\'s memory</string>
+    <string name="widget_heading">Timeline</string>
+    <string name="widget_description">A memory from your timeline, and a button to add a card.</string>
+    <string name="widget_locked">Timeline is locked</string>
+    <string name="widget_empty">Add your first card</string>
+</resources>
