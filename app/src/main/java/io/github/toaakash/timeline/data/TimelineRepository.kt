@@ -3,7 +3,9 @@ package io.github.toaakash.timeline.data
 import io.github.toaakash.timeline.timeline.BackgroundMode
 import io.github.toaakash.timeline.timeline.BackgroundPhoto
 import io.github.toaakash.timeline.timeline.BackgroundRange
+import io.github.toaakash.timeline.timeline.BuiltInTimeline
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.CricketTimelines
 import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.IndiaTimeline
 import io.github.toaakash.timeline.timeline.JournalEntry
@@ -379,5 +381,27 @@ class TimelineRepository(
             }
         }
         return snapshot.selectedId
+    }
+
+    /**
+     * Adds the [builtIn] timelines that were never added before, after the user's own (F125). This also
+     * reaches phones that already had the app.
+     *
+     * @param added ids of those added earlier, which may have been deleted since.
+     * @return the ids to remember as added.
+     */
+    suspend fun addBuiltIns(added: Set<String>, builtIn: List<BuiltInTimeline> = CricketTimelines.all()): Set<String> {
+        val here = dao.allTimelines().map { it.id }
+        val first = dao.maxTimelinePosition() + 1
+        val new = builtIn.filter { it.timeline.id !in added && it.timeline.id !in here }
+        if (new.isNotEmpty()) {
+            dao.importAll(
+                ImportRows(
+                    timelines = new.mapIndexed { index, it -> it.timeline.copy(position = first + index).toEntity() },
+                    cards = new.flatMap { it.cards }.map { it.copy(uid = newUid()).toEntity() },
+                ),
+            )
+        }
+        return added + builtIn.map { it.timeline.id }
     }
 }

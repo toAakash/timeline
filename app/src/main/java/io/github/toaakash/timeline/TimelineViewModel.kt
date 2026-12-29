@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.toaakash.timeline.data.AudioStore
 import io.github.toaakash.timeline.data.BackupService
+import io.github.toaakash.timeline.data.BuiltInStore
 import io.github.toaakash.timeline.data.ImageStore
 import io.github.toaakash.timeline.data.ImportConflict
 import io.github.toaakash.timeline.data.LegacyBackground
@@ -58,6 +59,7 @@ import kotlinx.coroutines.withContext
 class TimelineViewModel(
     private val repository: TimelineRepository,
     private val selectionStore: SelectionStore,
+    private val builtInStore: BuiltInStore,
     private val legacyBackground: LegacyBackground,
     private val imageStore: ImageStore,
     private val audioStore: AudioStore,
@@ -115,6 +117,7 @@ class TimelineViewModel(
             if (selectedIdState.value == null) {
                 selectedIdState.value = migratedSelection ?: IndiaTimeline.ID
             }
+            builtInStore.save(repository.addBuiltIns(builtInStore.load()))
             adoptLegacyBackground()
             tidyUp()
         }
@@ -269,6 +272,7 @@ class TimelineViewModel(
                     return TimelineViewModel(
                         repository = services.repository,
                         selectionStore = SelectionStore(appContext),
+                        builtInStore = BuiltInStore(appContext),
                         legacyBackground = LegacyBackground(appContext),
                         imageStore = services.images,
                         audioStore = services.audio,
