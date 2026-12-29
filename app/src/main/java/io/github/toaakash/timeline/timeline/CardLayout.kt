@@ -51,6 +51,12 @@ fun periodAnchor(date: LocalDate, view: ZoomView): LocalDate = when (view) {
     ZoomView.MultiYear -> LocalDate.of(Math.floorDiv(date.year, 10) * 10, 1, 1)
 }
 
+/** About three months, the longest stretch on screen that still shows birthdays. */
+private const val BIRTHDAY_DAYS = 93f
+
+/** Whether birthdays show with [daysOnScreen]. Further out they would only repeat year after year (F126). */
+fun showsBirthdays(daysOnScreen: Float): Boolean = daysOnScreen <= BIRTHDAY_DAYS
+
 /** A card shown beside the axis, [compact] when only its title fits (F13, title-only). */
 data class SideCard(val card: Card, val compact: Boolean)
 

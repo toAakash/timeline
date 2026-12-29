@@ -384,24 +384,29 @@ class TimelineRepository(
     }
 
     /**
-     * Adds the [builtIn] timelines that were never added before, after the user's own (F125). This also
-     * reaches phones that already had the app.
+     * Adds what is new in the [builtIn] timelines: whole ones after the user's own, and cards that a later
+     * version brought to one that is already here (F125). This also reaches phones that already had the app.
      *
-     * @param added ids of those added earlier, which may have been deleted since.
-     * @return the ids to remember as added.
+     * @param added ids of the timelines and uids of the later cards that were added before. Whatever the user
+     *   deleted since is in it too, so it doesn't come back.
+     * @return the ids and uids to remember as added.
      */
     suspend fun addBuiltIns(added: Set<String>, builtIn: List<BuiltInTimeline> = CricketTimelines.all()): Set<String> {
-        val here = dao.allTimelines().map { it.id }
+        val all = added + builtIn.flatMap { entry -> entry.laterCards.map { it.uid } + entry.timeline.id }
+        if (all.size == added.size) return added
+        val timelinesHere = dao.allTimelines().map { it.id }.toSet()
+        val cardsHere = dao.everyCardOnce().map { it.uid }.toSet()
+        val new = builtIn.filter { it.timeline.id !in added && it.timeline.id !in timelinesHere }
+        val open = timelinesHere + new.map { it.timeline.id }
         val first = dao.maxTimelinePosition() + 1
-        val new = builtIn.filter { it.timeline.id !in added && it.timeline.id !in here }
-        if (new.isNotEmpty()) {
-            dao.importAll(
-                ImportRows(
-                    timelines = new.mapIndexed { index, it -> it.timeline.copy(position = first + index).toEntity() },
-                    cards = new.flatMap { it.cards }.map { it.copy(uid = newUid()).toEntity() },
-                ),
-            )
-        }
-        return added + builtIn.map { it.timeline.id }
+        val later = builtIn.filter { it.timeline.id in open }.flatMap { it.laterCards }
+            .filter { it.uid !in added && it.uid !in cardsHere }
+        dao.importAll(
+            ImportRows(
+                timelines = new.mapIndexed { index, it -> it.timeline.copy(position = first + index).toEntity() },
+                cards = (new.flatMap { it.cards }.map { it.copy(uid = newUid()) } + later).map { it.toEntity() },
+            ),
+        )
+        return all
     }
 }

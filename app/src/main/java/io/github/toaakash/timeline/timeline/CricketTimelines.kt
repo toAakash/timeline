@@ -6,12 +6,16 @@ import io.github.toaakash.timeline.timeline.CardType.Milestone
 import io.github.toaakash.timeline.timeline.CardType.Phase
 import java.time.LocalDate
 
-/** A timeline that ships with the app, with its cards. */
-data class BuiltInTimeline(val timeline: Timeline, val cards: List<Card>)
+/**
+ * A timeline that ships with the app. [cards] came with it from the start. Each of [laterCards] has a fixed
+ * uid, so that a phone which already has the timeline gets just the ones it is missing.
+ */
+data class BuiltInTimeline(val timeline: Timeline, val cards: List<Card>, val laterCards: List<Card> = emptyList())
 
 /**
  * The careers of two Indian cricketers (F125), facts as of December 2026. An innings in a Test, which
- * takes days, is pinned to its month. The tags are there to try the filters with.
+ * takes days, is pinned to its month. Every score of 50 or more in [CricketInnings] has a card too, unless
+ * it is already one of the main cards. The tags are there to try the filters with.
  */
 object CricketTimelines {
     const val KOHLI = "virat-kohli"
@@ -27,6 +31,8 @@ object CricketTimelines {
     private const val INNINGS = "Innings"
     private const val DEBUT = "Debut"
     private const val FAREWELL = "Farewell"
+    private const val HUNDRED = "Hundred"
+    private const val FIFTY = "Fifty"
 
     private val COLORS = mapOf(
         IPL to CardColor.Orange, WORLD_TITLE to CardColor.Blue, CAPTAIN to CardColor.Teal, FAMILY to CardColor.Pink,
@@ -43,6 +49,9 @@ object CricketTimelines {
     private class Builder(private val id: String) {
         val cards = ArrayList<Card>()
 
+        /** The innings that a main card is about, as date, format and score. */
+        val shown = HashSet<String>()
+
         fun card(
             date: String,
             title: String,
@@ -52,35 +61,78 @@ object CricketTimelines {
             type: CardType = Event,
             end: String? = null,
             emoji: String? = null,
+            innings: String? = null,
         ) {
+            innings?.let(shown::add)
             cards += Card(
                 timelineId = id, title = title, start = point(date), end = end?.let(::point), type = type,
-                importance = importance, notes = notes, color = COLORS.getValue(tag), tags = listOf(tag), emoji = emoji,
+                importance = importance, notes = notes, color = COLORS.getValue(tag),
+                tags = (listOf(tag) + innings?.split(' ')?.let { inningsTags(it[1], it[2]) }.orEmpty()).distinct(), emoji = emoji,
                 repeatsYearly = type.usuallyRepeats,
             )
         }
     }
 
-    private fun build(id: String, name: String, born: String, position: Int, fill: Builder.() -> Unit) = BuiltInTimeline(
-        Timeline(id = id, name = name, start = LocalDate.parse(born), position = position),
-        Builder(id).apply(fill).cards,
-    )
+    private fun build(
+        id: String,
+        name: String,
+        born: String,
+        position: Int,
+        innings: String,
+        fill: Builder.() -> Unit,
+    ): BuiltInTimeline {
+        val main = Builder(id).apply(fill)
+        return BuiltInTimeline(
+            Timeline(id = id, name = name, start = LocalDate.parse(born), position = position),
+            main.cards,
+            innings.lines().map { it.trim() }.filter { it.isNotEmpty() }.mapNotNull { inningsCard(id, it, main.shown) },
+        )
+    }
 
-    private fun kohli() = build(KOHLI, "Virat Kohli", "1988-11-05", 1) {
+    private fun isHundred(score: String) = score.trimEnd('*').toInt() >= 100
+
+    private fun inningsTags(format: String, score: String) = listOf(if (isHundred(score)) HUNDRED else FIFTY, format)
+
+    /** A card for one line of [CricketInnings], or null if a main card already shows it. */
+    private fun inningsCard(id: String, line: String, shown: Set<String>): Card? {
+        val (date, format, score, opponent, city) = line.split('|')
+        if ("$date $format $score" in shown) return null
+        val runs = if (score.endsWith('*')) "${score.dropLast(1)} not out" else score
+        return Card(
+            timelineId = id,
+            title = "$runs v $opponent",
+            start = point(date),
+            importance = if (isHundred(score)) 2 else 1,
+            notes = when (format) {
+                "Test" -> "In the Test that began on this day in $city."
+                "ODI" -> "One-day international in $city."
+                "T20I" -> "T20 international in $city."
+                else -> "IPL match in $city."
+            },
+            color = if (isHundred(score)) CardColor.Red else CardColor.Default,
+            tags = inningsTags(format, score),
+            uid = "$id-$date-$format-${score.replace("*", "no")}",
+        )
+    }
+
+    private fun kohli() = build(KOHLI, "Virat Kohli", "1988-11-05", 1, CricketInnings.KOHLI) {
         card("1988-11-05", "Virat Kohli born", FAMILY, 5, "Born in Delhi.", Birthday, emoji = "🎂")
         card("2008-03-02", "Under-19 World Cup", WORLD_TITLE, 4,
             "Captained India to the title in Kuala Lumpur.", Milestone, emoji = "🏆")
         card("2008", "Joins Royal Challengers Bangalore", IPL, 2,
             "He has played every IPL season for the same team since the first.")
         card("2008-08-18", "ODI debut", DEBUT, 3, "Against Sri Lanka in Dambulla.", emoji = "🏏")
-        card("2009-12-24", "First ODI century", INNINGS, 3, "107 against Sri Lanka in Kolkata.")
+        card("2009-12-24", "First ODI century", INNINGS, 3, "107 against Sri Lanka in Kolkata.",
+            innings = "2009-12-24 ODI 107")
         card("2010-06-12", "T20 international debut", DEBUT, 2, "Against Zimbabwe in Harare.")
         card("2011-04-02", "Wins the World Cup", WORLD_TITLE, 5,
             "India beat Sri Lanka in the final in Mumbai.", Milestone, emoji = "🏆")
         card("2011-06-20", "Test debut", DEBUT, 3, "Against West Indies in Kingston, Jamaica.")
-        card("2012-01", "First Test century", INNINGS, 3, "116 against Australia in Adelaide.")
+        card("2012-01", "First Test century", INNINGS, 3, "116 against Australia in Adelaide.",
+            innings = "2012-01-24 Test 116")
         card("2012-03-18", "183 against Pakistan", INNINGS, 4,
-            "His highest ODI score, in a chase at the Asia Cup in Mirpur.", emoji = "🔥")
+            "His highest ODI score, in a chase at the Asia Cup in Mirpur.", emoji = "🔥",
+            innings = "2012-03-18 ODI 183")
         card("2013-06-23", "Wins the Champions Trophy", WORLD_TITLE, 4,
             "India beat England in the final in Birmingham.", Milestone, emoji = "🏆")
         card("2014-12-09", "First Test as captain", CAPTAIN, 3,
@@ -94,40 +146,46 @@ object CricketTimelines {
         card("2018-09-25", "Khel Ratna", AWARD, 3, "India's highest sporting honour.", emoji = "🎖️")
         card("2019-01-07", "First Test series win in Australia", CAPTAIN, 4,
             "India's first in more than 70 years of touring there.", Milestone)
-        card("2019-10", "254 not out", INNINGS, 3, "His highest Test score, against South Africa in Pune.")
+        card("2019-10", "254 not out", INNINGS, 3, "His highest Test score, against South Africa in Pune.",
+            innings = "2019-10-10 Test 254*")
         card("2021-01-11", "Becomes a father", FAMILY, 4, "His daughter is born.", emoji = "👶")
         card("2022-01-15", "Steps down as Test captain", CAPTAIN, 3, "After seven years in the role.")
         card("2022-09-08", "Century number 71", INNINGS, 3,
-            "122 not out against Afghanistan in Dubai. It was his first century in almost three years and his only one in T20 internationals.")
+            "122 not out against Afghanistan in Dubai. It was his first century in almost three years and his only one in T20 internationals.",
+            innings = "2022-09-08 T20I 122*")
         card("2022-10-23", "82 not out in Melbourne", INNINGS, 4,
-            "Beats Pakistan off the last ball at the T20 World Cup.", emoji = "🔥")
+            "Beats Pakistan off the last ball at the T20 World Cup.", emoji = "🔥",
+            innings = "2022-10-23 T20I 82*")
         card("2023-11-15", "50th ODI century", INNINGS, 5,
             "117 against New Zealand in the World Cup semi-final in Mumbai. He passes Sachin Tendulkar's 49.",
-            Milestone, emoji = "👑")
+            Milestone, emoji = "👑", innings = "2023-11-15 ODI 117")
         card("2024-02-15", "Becomes a father again", FAMILY, 3, "His son is born.", emoji = "👶")
         card("2024-06-29", "Wins the T20 World Cup", WORLD_TITLE, 5,
             "Player of the match in the final against South Africa with 76. He then retires from T20 internationals.",
-            Milestone, emoji = "🏆")
+            Milestone, emoji = "🏆", innings = "2024-06-29 T20I 76")
         card("2025-03-09", "Wins the Champions Trophy again", WORLD_TITLE, 4,
             "India beat New Zealand in the final in Dubai.", Milestone, emoji = "🏆")
         card("2025-05-12", "Retires from Tests", FAREWELL, 5, "123 Tests, 9,230 runs and 30 centuries.", Milestone)
         card("2025-06-03", "First IPL title", IPL, 5,
             "Royal Challengers Bengaluru beat Punjab Kings in his 18th season.", Milestone, emoji = "🏆")
         card("2026-05-31", "Second IPL title in a row", IPL, 4,
-            "75 not out and player of the match in the final against Gujarat Titans.", Milestone, emoji = "🏆")
+            "75 not out and player of the match in the final against Gujarat Titans.", Milestone, emoji = "🏆",
+            innings = "2026-05-31 IPL 75*")
         card("2026-09-27", "15,000 ODI runs", INNINGS, 4,
-            "The second player to get there, after Sachin Tendulkar. Against West Indies in Thiruvananthapuram.",
-            Milestone)
+            "The second player to get there, after Sachin Tendulkar. He makes 139 not out against West Indies.",
+            Milestone, innings = "2026-09-27 ODI 139*")
     }
 
-    private fun dhoni() = build(DHONI, "MS Dhoni", "1981-07-07", 2) {
+    private fun dhoni() = build(DHONI, "MS Dhoni", "1981-07-07", 2, CricketInnings.DHONI) {
         card("1981-07-07", "MS Dhoni born", FAMILY, 5, "Born in Ranchi.", Birthday, emoji = "🎂")
         card("2001", "Railway ticket examiner", DEBUT, 2,
             "Worked at Kharagpur station while playing for the railways.", Phase, end = "2003", emoji = "🚆")
         card("2004-12-23", "ODI debut", DEBUT, 3, "Run out for 0 against Bangladesh in Chittagong.", emoji = "🏏")
         card("2005-04-05", "148 against Pakistan", INNINGS, 4,
-            "His first international century, in Visakhapatnam.", emoji = "🔥")
-        card("2005-10-31", "183 not out", INNINGS, 4, "His highest ODI score, in a chase against Sri Lanka in Jaipur.")
+            "His first international century, in Visakhapatnam.", emoji = "🔥",
+            innings = "2005-04-05 ODI 148")
+        card("2005-10-31", "183 not out", INNINGS, 4, "His highest ODI score, in a chase against Sri Lanka in Jaipur.",
+            innings = "2005-10-31 ODI 183*")
         card("2005-12-02", "Test debut", DEBUT, 3, "Against Sri Lanka in Chennai.")
         card("2006-12-01", "T20 international debut", DEBUT, 2, "Against South Africa in Johannesburg.")
         card("2007-09", "India's captain", CAPTAIN, 3,
@@ -145,7 +203,8 @@ object CricketTimelines {
         card("2011-05-28", "Second IPL title", IPL, 3, "Chennai Super Kings beat Royal Challengers Bangalore.",
             Milestone, emoji = "🏆")
         card("2011-11", "Honorary Lieutenant Colonel", AWARD, 3, "In the Territorial Army.", emoji = "🎖️")
-        card("2013-02", "224 against Australia", INNINGS, 3, "His highest Test score, in Chennai.")
+        card("2013-02", "224 against Australia", INNINGS, 3, "His highest Test score, in Chennai.",
+            innings = "2013-02-22 Test 224")
         card("2013-06-23", "Wins the Champions Trophy", WORLD_TITLE, 5,
             "The first captain to win all three of the ICC's limited-overs titles.", Milestone, emoji = "🏆")
         card("2014-12-30", "Retires from Tests", FAREWELL, 4, "After the third Test in Melbourne. He played 90.", Milestone)

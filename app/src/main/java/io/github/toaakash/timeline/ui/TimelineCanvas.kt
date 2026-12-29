@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.toaakash.timeline.R
+import io.github.toaakash.timeline.timeline.AxisLayout
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.CardType
 import io.github.toaakash.timeline.timeline.CountGroup
 import io.github.toaakash.timeline.timeline.TickUnit
 import io.github.toaakash.timeline.timeline.Timeline
@@ -51,6 +53,7 @@ import io.github.toaakash.timeline.timeline.ZoomView
 import io.github.toaakash.timeline.timeline.buildAxisLayout
 import io.github.toaakash.timeline.timeline.chooseTickUnit
 import io.github.toaakash.timeline.timeline.placeCards
+import io.github.toaakash.timeline.timeline.showsBirthdays
 import io.github.toaakash.timeline.timeline.tickDates
 import io.github.toaakash.timeline.timeline.zoomViewFor
 import java.time.LocalDate
@@ -133,8 +136,12 @@ fun TimelineCanvas(
 
             val tickUnit = chooseTickUnit(pixelsPerDay, minTickSpacingPx)
             val view = zoomViewFor(tickUnit)
-            val layout = remember(cards, view, showAll) { buildAxisLayout(cards, view, showAll) }
-            val otherLayout = remember(otherCards, view, showAll) { otherCards?.let { buildAxisLayout(it, view, showAll) } }
+            // Birthdays need a close look, but a filter shows every match however far out (F91, F126).
+            val birthdays = showAll || showsBirthdays(daysOnScreen = height / pixelsPerDay)
+            fun layoutOf(all: List<Card>): AxisLayout =
+                buildAxisLayout(if (birthdays) all else all.filter { it.type != CardType.Birthday }, view, showAll)
+            val layout = remember(cards, view, showAll, birthdays) { layoutOf(cards) }
+            val otherLayout = remember(otherCards, view, showAll, birthdays) { otherCards?.let(::layoutOf) }
             val sideCards = remember(layout, otherLayout) { layout.sideCards + otherLayout?.sideCards.orEmpty() }
             val compactByKey = remember(sideCards) { sideCards.associate { it.card.key to it.compact } }
             val onlyCards = remember(sideCards) { sideCards.map { it.card } }

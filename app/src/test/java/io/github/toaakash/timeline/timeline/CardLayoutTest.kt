@@ -83,4 +83,12 @@ class CardLayoutTest {
         assertEquals(2, layout.counts.single().count)
         assertTrue(layout.sideCards.isEmpty())
     }
+
+    @Test
+    fun `birthdays show with up to three months on screen`() {
+        assertTrue(showsBirthdays(30f))
+        assertTrue(showsBirthdays(92f))
+        assertEquals(false, showsBirthdays(120f))
+        assertEquals(false, showsBirthdays(3_650f))
+    }
 }
