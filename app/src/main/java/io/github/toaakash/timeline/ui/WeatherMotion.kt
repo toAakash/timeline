@@ -134,7 +134,7 @@ private const val SAVER_PAUSE_MILLIS = 20L
 
 /** Whether the phone's "remove animations" setting is on (N18). */
 @Composable
-private fun rememberAnimationsOff(): Boolean {
+internal fun rememberAnimationsOff(): Boolean {
     val resolver = LocalContext.current.contentResolver
     fun read() = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     var off by remember { mutableStateOf(read()) }

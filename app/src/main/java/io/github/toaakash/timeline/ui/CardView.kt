@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -145,30 +146,9 @@ private fun Modifier.cardGlass(accent: Color): Modifier {
 @Composable
 private fun SmallCard(card: Card, compact: Boolean, showWeather: Boolean) {
     val accent = card.color.accent()
-    val image = card.previewImage
-    val emoji = card.emoji
-    val hasPicture = image != null || emoji != null
+    val hasPicture = card.previewImage != null || card.emoji != null
     Box(Modifier.then(if (hasPicture) Modifier.fillMaxWidth() else Modifier).cardGlass(accent)) {
-        if (image != null) {
-            CardImage(image, THUMB_EDGE_PX, Modifier.matchParentSize().pictureOnLeft())
-        } else if (emoji != null) {
-            val wash = lerp(LocalGlass.current.panel.copy(alpha = 1f), accent, 0.45f)
-            Box(
-                Modifier.matchParentSize().background(
-                    Brush.horizontalGradient(0f to wash.copy(alpha = 0.9f), FADE_START to wash.copy(alpha = 0.75f), FADE_END to wash.copy(alpha = 0f)),
-                ),
-            )
-            Box(Modifier.matchParentSize()) {
-                Text(
-                    text = emoji,
-                    fontSize = 22.sp,
-                    lineHeight = 28.sp,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(TEXT_START),
-                )
-            }
-        }
+        FadingPicture(card.previewImage, card.emoji, accent, THUMB_EDGE_PX, emojiSize = 22)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -194,8 +174,36 @@ private fun SmallCard(card: Card, compact: Boolean, showWeather: Boolean) {
     }
 }
 
+/**
+ * The picture on the left of a card, fading into it: the photo called [image], or else [emoji] on the
+ * card's own colour. Text beside it starts after [pictureGap].
+ */
+@Composable
+internal fun BoxScope.FadingPicture(image: String?, emoji: String?, accent: Color, edgePx: Int, emojiSize: Int) {
+    if (image != null) {
+        CardImage(image, edgePx, Modifier.matchParentSize().pictureOnLeft())
+    } else if (emoji != null) {
+        val wash = lerp(LocalGlass.current.panel.copy(alpha = 1f), accent, 0.45f)
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.horizontalGradient(0f to wash.copy(alpha = 0.9f), FADE_START to wash.copy(alpha = 0.75f), FADE_END to wash.copy(alpha = 0f)),
+            ),
+        )
+        Box(Modifier.matchParentSize()) {
+            Text(
+                text = emoji,
+                fontSize = emojiSize.sp,
+                lineHeight = (emojiSize + 6).sp,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(TEXT_START),
+            )
+        }
+    }
+}
+
 /** Keeps the left of a card free for its picture. */
-private fun Modifier.pictureGap(on: Boolean): Modifier = if (!on) this else layout { measurable, constraints ->
+internal fun Modifier.pictureGap(on: Boolean = true): Modifier = if (!on) this else layout { measurable, constraints ->
     val gap = (constraints.maxWidth * TEXT_START).roundToInt()
     val text = measurable.measure(constraints.offset(horizontal = -gap))
     layout(text.width + gap, text.height) { text.placeRelative(gap, 0) }
@@ -351,7 +359,7 @@ private fun BadgeRow(card: Card, showWeather: Boolean, modifier: Modifier) {
 }
 
 /** The colours in the lower part of [photo], where the strip with the title lies. */
-private fun stripTone(photo: ImageBitmap): BackdropTone {
+internal fun stripTone(photo: ImageBitmap): BackdropTone {
     val source = photo.asAndroidBitmap()
     val top = source.height / 3
     val lower = android.graphics.Bitmap.createBitmap(source, 0, top, source.width, source.height - top)

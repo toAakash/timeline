@@ -13,7 +13,7 @@ Early build. The app has four tabs (Timeline, Journal, Search, Memories), a butt
 - **Cards** hold up to 100 photos, voice notes, people and links to other cards. Birthdays and anniversaries return every year, and any day card can have a reminder.
 - **Journal** keeps daily entries with a mood, photos and voice notes, offers a question each day, and shows a year of moods. An entry can become a card.
 - **Search** looks through all timelines and the journal.
-- **Memories** shows this day in earlier years, what is happening, what comes next, and a few random cards.
+- **Memories** opens with slides that play as stories, made from your own cards and journal: this day in earlier years, recaps of months and years, people, tags, favourites and more. Below them it lists this day in earlier years, what is happening, what comes next, and a few random cards.
 - **Year in review** puts a year on one page to save as a PDF or an image. Two timelines can be compared side by side. A home screen widget shows a memory for today.
 - **App lock** opens with a PIN, a fingerprint or a face. Deleted cards and entries stay in the trash for 30 days.
 - **The side panel** lists your timelines and lets you switch between them, add a new one (a name and a birth or start date), export the current timeline or all of them to a file, import a bundle back, and choose light mode, dark mode or the same as the phone.

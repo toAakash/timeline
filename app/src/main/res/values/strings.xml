@@ -366,6 +366,56 @@
     <string name="on_this_day">On this day</string>
     <string name="from_journal">Journal</string>
 
+    <!-- Stories (F135) -->
+    <string name="stories">Stories</string>
+    <string name="story_open">Play this story</string>
+    <string name="story_next">Next</string>
+    <string name="story_previous">Previous</string>
+    <string name="story_page">Page %1$d of %2$d</string>
+    <string name="story_open_card">Open card</string>
+    <string name="story_open_entry">Open entry</string>
+    <string name="story_year">Year recap</string>
+    <string name="story_month">Month recap</string>
+    <string name="story_person">People</string>
+    <string name="story_tag">Tag</string>
+    <string name="story_weather">Weather</string>
+    <string name="story_with">With %1$s</string>
+    <string name="story_favourites">Your favourites</string>
+    <string name="story_great_days">Your great days</string>
+    <string name="story_look_back">Remember these?</string>
+    <string name="story_sunny">Sunny days</string>
+    <string name="story_cloudy">Cloudy days</string>
+    <string name="story_rain">Rainy days</string>
+    <string name="story_storm">Stormy days</string>
+    <string name="story_snow">Snowy days</string>
+    <string name="story_fog">Foggy days</string>
+    <string name="story_windy">Windy days</string>
+    <string name="story_mostly">%1$s Mostly %2$s</string>
+    <plurals name="story_moments">
+        <item quantity="one">%d moment</item>
+        <item quantity="other">%d moments</item>
+    </plurals>
+    <plurals name="story_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <plurals name="story_journal_days">
+        <item quantity="one">%d journal day</item>
+        <item quantity="other">%d journal days</item>
+    </plurals>
+    <plurals name="story_cards_word">
+        <item quantity="one">card</item>
+        <item quantity="other">cards</item>
+    </plurals>
+    <plurals name="story_photos_word">
+        <item quantity="one">photo</item>
+        <item quantity="other">photos</item>
+    </plurals>
+    <plurals name="story_journal_word">
+        <item quantity="one">journal day</item>
+        <item quantity="other">journal days</item>
+    </plurals>
+
     <!-- Voice notes (F107) -->
     <string name="voice_notes">Voice notes</string>
     <string name="voice_record">Record</string>

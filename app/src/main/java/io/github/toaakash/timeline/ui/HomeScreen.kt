@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,12 +83,14 @@ import io.github.toaakash.timeline.timeline.TimelineScale
 import io.github.toaakash.timeline.timeline.WeatherLevels
 import io.github.toaakash.timeline.timeline.YEARS_AHEAD
 import io.github.toaakash.timeline.timeline.ZoomView
+import io.github.toaakash.timeline.timeline.buildStories
 import io.github.toaakash.timeline.timeline.linkedCards
 import io.github.toaakash.timeline.timeline.rememberToday
 import io.github.toaakash.timeline.timeline.storyWith
 import io.github.toaakash.timeline.timeline.weatherAt
 import io.github.toaakash.timeline.timeline.withReturns
 import java.time.LocalDate
+import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -145,6 +148,9 @@ fun HomeScreen(
     // The journal entry being written: an existing one by id, or a new one with this question.
     var entryId by rememberSaveable { mutableStateOf<Long?>(null) }
     var entryPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    // The same seed tells the same stories after the phone is turned.
+    var storySeed by rememberSaveable { mutableIntStateOf(Random.nextInt()) }
+    var storyId by rememberSaveable { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<Card?>(null) }
     // A date to show once its timeline is open.
     var goTo by remember { mutableStateOf<Pair<String, Long>?>(null) }
@@ -172,6 +178,7 @@ fun HomeScreen(
     fun showOnTimeline(card: Card) {
         // A card the filter hides could not be shown.
         if (!filter.matches(card)) filter = CardFilter()
+        storyId = null
         goTo = card.timelineId to card.anchorDate.toEpochDay()
         if (card.timelineId != selected.id && card.timelineId != compared?.id) onSelectTimeline(card.timelineId)
         screen = null
@@ -208,6 +215,12 @@ fun HomeScreen(
         }
     }
 
+    val telling = selectedTab == HomeTab.Memories
+    val stories = remember(telling, cards, library.journal, library.people, today, storySeed) {
+        if (telling) buildStories(cards, library.journal, library.people, today, Random(storySeed)) else emptyList()
+    }
+    val storyCovered = listOf(expandedCard, screen, personId, entryId, addCardOn, editingCardId).any { it != null }
+
     // Rows of the timeline that was open before can linger for a moment after switching.
     val ownHomes = remember(homes, selected.id) { homes.filter { it.timelineId == selected.id } }
     val plan = remember(selected, backgroundRanges) {
@@ -219,7 +232,7 @@ fun HomeScreen(
     }
     val background by remember(plan, view) { derivedStateOf { plan.at(view.centerDate) } }
     val tint = if (onTimeline) background.tint(backgroundPhotos) else null
-    val darkBars = tint?.light?.not() ?: appDark
+    val darkBars = (storyId != null && !storyCovered) || (tint?.light?.not() ?: appDark)
     LaunchedEffect(darkBars) { onDarkBars(darkBars) }
 
     var seasonMonth by remember { mutableStateOf<Int?>(null) }
@@ -347,7 +360,7 @@ fun HomeScreen(
                 containerColor = if (onTimeline) Color.Transparent else MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 // What covers the tabs should be all that a screen reader finds.
-                modifier = if (listOf(expandedCard, screen, personId, entryId).any { it != null }) {
+                modifier = if (listOf(expandedCard, screen, personId, entryId, storyId).any { it != null }) {
                     Modifier.clearAndSetSemantics {}
                 } else {
                     Modifier
@@ -476,6 +489,10 @@ fun HomeScreen(
                                 onCardClick = ::openCard,
                                 entries = library.journal,
                                 onEntryClick = { entryId = it.id },
+                                stories = stories,
+                                playing = storyId == null && !storyCovered && !locked,
+                                onOpenStory = { storyId = it.id },
+                                onShuffleStories = { storySeed = Random.nextInt() },
                             )
                             HomeTab.Journal -> JournalScreen(
                                 entries = library.journal,
@@ -499,6 +516,23 @@ fun HomeScreen(
                     }
                 }
             }
+            }
+
+            storyId?.let { id ->
+                // Editing a card from here must not reshuffle what is being told.
+                val told = remember(id) { stories }
+                StoryViewer(
+                    stories = remember(told, library.cards, library.journal) {
+                        told.mapNotNull { it.updated(library.cards, library.journal) }
+                    },
+                    startId = id,
+                    today = today,
+                    covered = storyCovered || locked,
+                    movingWeather = movingWeather,
+                    onOpenCard = ::openCard,
+                    onOpenEntry = { entryId = it.id },
+                    onClose = { storyId = null },
+                )
             }
 
             when (screen) {
