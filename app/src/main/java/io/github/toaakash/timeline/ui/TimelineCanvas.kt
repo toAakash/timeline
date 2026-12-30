@@ -6,9 +6,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -117,10 +119,10 @@ fun TimelineCanvas(
 
         if (pixelsPerDay > 0f && height > 0f) {
             val centerX = width / 2f
-            val cardHeightPx = with(density) { 52.dp.toPx() }
+            val cardHeightPx = with(density) { smallCardHeight().toPx() }
             val gapPx = with(density) { 8.dp.toPx() }
             val axisGapPx = with(density) { 30.dp.toPx() }
-            val edgePadPx = with(density) { 12.dp.toPx() }
+            val edgePadPx = with(density) { 10.dp.toPx() }
             val cardWidthPx = (centerX - axisGapPx - edgePadPx)
                 .coerceIn(with(density) { 120.dp.toPx() }, with(density) { 260.dp.toPx() })
             val minTickSpacingPx = with(density) { TimelineScale.MIN_TICK_SPACING_DP.dp.toPx() }
@@ -133,13 +135,20 @@ fun TimelineCanvas(
             fun dateAt(y: Float): LocalDate =
                 LocalDate.ofEpochDay((centerEpochDay - (y - height / 2f) / pixelsPerDay).roundToLong())
             fun visible(y: Float) = y >= -cardHeightPx && y <= height + cardHeightPx
+            fun bigHeight(card: Card): Float? =
+                if (card.isFeatured) with(density) { bigCardHeight(card).toPx() } else null
 
             val tickUnit = chooseTickUnit(pixelsPerDay, minTickSpacingPx)
             val view = zoomViewFor(tickUnit)
             // Birthdays need a close look, but a filter shows every match however far out (F91, F126).
             val birthdays = showAll || showsBirthdays(daysOnScreen = height / pixelsPerDay)
             fun layoutOf(all: List<Card>): AxisLayout =
-                buildAxisLayout(if (birthdays) all else all.filter { it.type != CardType.Birthday }, view, showAll)
+                buildAxisLayout(
+                    // A favourite is there at every zoom (F133), but its yearly returns are not.
+                    if (birthdays) all else all.filter { it.type != CardType.Birthday || (it.favourite && it.isFeatured) },
+                    view,
+                    showAll,
+                )
             val layout = remember(cards, view, showAll, birthdays) { layoutOf(cards) }
             val otherLayout = remember(otherCards, view, showAll, birthdays) { otherCards?.let(::layoutOf) }
             val sideCards = remember(layout, otherLayout) { layout.sideCards + otherLayout?.sideCards.orEmpty() }
@@ -154,14 +163,12 @@ fun TimelineCanvas(
                 cardHeight = cardHeightPx,
                 gap = gapPx,
                 sideOf = otherIds?.let { ids -> { card -> card.id in ids } },
+                bigHeight = { card -> if (compactByKey[card.key] == true) null else bigHeight(card) },
             )
-            // A filter promises every match, so the ones without room for a card still get a dot.
-            val dots = layout.dots + otherLayout?.dots.orEmpty() + if (showAll) {
-                val placed = placements.mapTo(HashSet()) { it.card.key }
+            // Big cards leave less room, so the ones without room for a card still get a dot (F91, F132).
+            val placed = placements.mapTo(HashSet()) { it.card.key }
+            val dots = layout.dots + otherLayout?.dots.orEmpty() +
                 onlyCards.filter { it.key !in placed && visible(yOfDate(it.anchorDate)) }
-            } else {
-                emptyList()
-            }
             val counts = layout.counts + otherLayout?.counts.orEmpty()
 
             val ticks = remember(tickUnit, centerEpochDay, pixelsPerDay, height, locale) {
@@ -232,7 +239,10 @@ fun TimelineCanvas(
                 placements.forEach { placed ->
                     val accent = placed.card.color.accent(dark, colors.primary)
                     val innerX = if (placed.onRight) centerX + axisGapPx else centerX - axisGapPx
-                    drawConnector(Offset(centerX, placed.axisY), Offset(innerX, placed.cardCenterY), accent)
+                    // A big card is joined level with its date, as far as it reaches.
+                    val reach = if (placed.big) (placed.height / 2f - 16.dp.toPx()).coerceAtLeast(0f) else 0f
+                    val joinY = placed.axisY.coerceIn(placed.cardCenterY - reach, placed.cardCenterY + reach)
+                    drawConnector(Offset(centerX, placed.axisY), Offset(innerX, joinY), accent)
                     drawDot(Offset(centerX, placed.axisY), accent)
                 }
 
@@ -256,27 +266,26 @@ fun TimelineCanvas(
             }
 
             val slotWidthDp = with(density) { cardWidthPx.toDp() }
-            val slotHeightDp = with(density) { cardHeightPx.toDp() }
             placements.forEach { placed ->
                 val left = if (placed.onRight) centerX + axisGapPx else centerX - axisGapPx - cardWidthPx
-                val top = placed.cardCenterY - cardHeightPx / 2f
+                val top = placed.cardCenterY - placed.height / 2f
                 key(placed.card.key) {
                     val place = remember { CardPlace() }
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
                             .width(slotWidthDp)
-                            .height(slotHeightDp),
+                            .height(with(density) { placed.height.toDp() }),
                         contentAlignment = if (placed.onRight) Alignment.CenterStart else Alignment.CenterEnd,
                     ) {
                         CardView(
                             card = placed.card,
-                            onRight = placed.onRight,
+                            big = placed.big,
                             onClick = { currentOnCardTap(placed.card, place.bounds()) },
                             compact = compactByKey[placed.card.key] == true,
                             showWeather = view == ZoomView.Day,
                             modifier = Modifier
-                                .width(slotWidthDp * cardScale(placed.card.layoutImportance))
+                                .then(if (placed.big) Modifier.fillMaxSize() else Modifier.widthIn(max = slotWidthDp))
                                 .onPlaced { place.touchArea = it }
                                 .weatherOnEdge(motion, seed = placed.card.id.toInt(), top = place::bodyTop),
                             onBodyPlaced = { place.body = it },

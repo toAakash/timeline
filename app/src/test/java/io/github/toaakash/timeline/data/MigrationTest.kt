@@ -104,4 +104,17 @@ class MigrationTest {
             db.rows("SELECT DISTINCT repeatsYearly, links, reminderDaysBefore, deletedAt FROM cards"),
         )
     }
+
+    @Test
+    fun `updating from version 4 gives the same layout as a new database and no favourites`() {
+        val updated = database(4)
+        updated.run("INSERT INTO timelines (id, name, startEpochDay, position, backgroundMode, background) VALUES ('t', 'My life', 1, 1, 'OnePhoto', 'default')")
+        updated.run(
+            "INSERT INTO cards (timelineId, title, startEpochDay, startPrecision, type, importance, color, tags, images, " +
+                "createdAt) VALUES ('t', 'Born', 9691, 'Day', 'Event', 5, 'Pink', 'a', 'x.jpg', 7)",
+        )
+        TimelineDatabase.STATEMENTS_4_5.forEach { updated.run(it) }
+        assertEquals(database(5).layout(), updated.layout())
+        assertEquals(listOf(listOf<Any?>("Born", 0)), updated.rows("SELECT title, favourite FROM cards"))
+    }
 }

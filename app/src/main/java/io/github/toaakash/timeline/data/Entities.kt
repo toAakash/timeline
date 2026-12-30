@@ -61,6 +61,8 @@ data class CardEntity(
     @ColumnInfo(defaultValue = "''") val people: String = "",
     @ColumnInfo(defaultValue = "''") val voiceNotes: String = "",
     val deletedAt: Long? = null,
+    // Added in version 5 (F131).
+    @ColumnInfo(defaultValue = "0") val favourite: Boolean = false,
 )
 
 /** A journal entry (F94). The journal is one for the whole app, so it belongs to no timeline. */

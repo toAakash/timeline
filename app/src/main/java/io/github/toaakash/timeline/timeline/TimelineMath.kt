@@ -70,6 +70,8 @@ data class PlacedCard(
     val rangeTopY: Float?,
     val rangeBottomY: Float?,
     val cardCenterY: Float,
+    val height: Float,
+    val big: Boolean = false,
 )
 
 /**
@@ -77,6 +79,10 @@ data class PlacedCard(
  * most central cards get a slot first, so when the view is zoomed out and cards would collide the
  * minor ones drop away (F16). [yOf] maps a date to its y on the axis. [sideOf] fixes the side of each
  * card, true for the right, when two timelines are compared (F124).
+ *
+ * [bigHeight] gives the height of a card that is shown big, or null for a small one (F132). A big card
+ * stays near its date and scrolls off the screen with it. Where it has no room it is shown small, before
+ * it is left out.
  */
 fun placeCards(
     cards: List<Card>,
@@ -86,12 +92,13 @@ fun placeCards(
     gap: Float,
     maxShift: Float = cardHeight * 2.5f,
     sideOf: ((Card) -> Boolean)? = null,
+    bigHeight: (Card) -> Float? = { null },
 ): List<PlacedCard> {
-    val margin = cardHeight
     data class Candidate(val card: Card, val axisY: Float, val top: Float?, val bottom: Float?)
 
     val candidates = cards.mapNotNull { card ->
         val endPoint = card.end
+        val margin = bigHeight(card) ?: cardHeight
         if (card.isRange && endPoint != null) {
             val a = yOf(card.start.spanStart)
             val b = yOf(endPoint.spanEnd)
@@ -116,25 +123,31 @@ fun placeCards(
     var accepted = 0
     for (candidate in ordered) {
         val sidesInOrder = if (sideOf != null) listOf(sideOf(candidate.card)) else if (accepted % 2 == 0) listOf(true, false) else listOf(false, true)
-        for (onRight in sidesInOrder) {
-            val occupied = if (onRight) right else left
-            val slot = findSlot(occupied, candidate.axisY, cardHeight, gap, viewportHeight, maxShift)
-            if (slot != null) {
-                occupied.add(slot - cardHeight / 2f - gap / 2f to slot + cardHeight / 2f + gap / 2f)
-                placed.add(
-                    PlacedCard(
-                        card = candidate.card,
-                        onRight = onRight,
-                        axisY = candidate.axisY,
-                        rangeTopY = candidate.top?.coerceIn(0f, viewportHeight),
-                        rangeBottomY = candidate.bottom?.coerceIn(0f, viewportHeight),
-                        cardCenterY = slot,
-                    ),
-                )
-                accepted++
-                break
+        val big = bigHeight(candidate.card)
+        val place = big?.let { height ->
+            sidesInOrder.firstNotNullOfOrNull { onRight ->
+                findSlot(if (onRight) right else left, candidate.axisY, height, gap, viewportHeight, height / 2f, pinned = false)
+                    ?.let { Triple(onRight, it, height) }
             }
-        }
+        } ?: sidesInOrder.firstNotNullOfOrNull { onRight ->
+            findSlot(if (onRight) right else left, candidate.axisY, cardHeight, gap, viewportHeight, maxShift)
+                ?.let { Triple(onRight, it, cardHeight) }
+        } ?: continue
+        val (onRight, slot, height) = place
+        (if (onRight) right else left).add(slot - height / 2f - gap / 2f to slot + height / 2f + gap / 2f)
+        placed.add(
+            PlacedCard(
+                card = candidate.card,
+                onRight = onRight,
+                axisY = candidate.axisY,
+                rangeTopY = candidate.top?.coerceIn(0f, viewportHeight),
+                rangeBottomY = candidate.bottom?.coerceIn(0f, viewportHeight),
+                cardCenterY = slot,
+                height = height,
+                big = big != null && height == big,
+            ),
+        )
+        accepted++
     }
     return placed
 }
@@ -147,10 +160,12 @@ private fun findSlot(
     gap: Float,
     viewportHeight: Float,
     maxShift: Float,
+    // Keeps the whole card on screen while its date is near the edge.
+    pinned: Boolean = true,
 ): Float? {
     val half = cardHeight / 2f
-    val lowest = half
-    val highest = max(half, viewportHeight - half)
+    val lowest = if (pinned) half else -half
+    val highest = if (pinned) max(half, viewportHeight - half) else viewportHeight + half
     val step = max(8f, (cardHeight + gap) / 4f)
     var delta = 0f
     while (delta <= maxShift) {

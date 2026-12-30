@@ -92,8 +92,8 @@ data class AxisLayout(
  */
 fun buildAxisLayout(cards: List<Card>, view: ZoomView, showAll: Boolean = false): AxisLayout {
     if (showAll) {
-        val compact = view.index >= ZoomView.Month.index
-        return AxisLayout(cards.map { SideCard(it, compact) }, dots = emptyList(), counts = emptyList())
+        val far = view.index >= ZoomView.Month.index
+        return AxisLayout(cards.map { SideCard(it, compact = far && !it.isFeatured) }, dots = emptyList(), counts = emptyList())
     }
     val byPeriod = cards.groupBy { periodAnchor(it.anchorDate, view) }
     val promoted = HashSet<String>()

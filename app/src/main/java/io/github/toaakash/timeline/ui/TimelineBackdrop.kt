@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,21 +35,24 @@ fun TimelineBackdrop(background: TimelineBackground, dark: Boolean, modifier: Mo
             BackgroundPicture(shown, dark, Modifier.fillMaxSize())
         }
         if (background != TimelineBackground.Default) {
-            // A veil in the photo's own colour, stronger at both ends where the bars are.
-            val tone = MaterialTheme.colorScheme.surface
-            val low = if (isDarkSurface) lerp(tone, Color.Black, 0.5f) else tone
-            Box(
-                Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        0f to tone.copy(alpha = 0.72f),
-                        0.14f to tone.copy(alpha = 0.45f),
-                        0.28f to tone.copy(alpha = 0.20f),
-                        0.70f to tone.copy(alpha = 0.20f),
-                        1f to low.copy(alpha = 0.56f),
-                    ),
-                ),
-            )
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(*backdropVeil().toTypedArray())))
         }
+    }
+}
+
+/** A veil in the photo's own colour, stronger at both ends where the bars are. */
+@Composable
+internal fun backdropVeil(): List<Pair<Float, Color>> {
+    val tone = MaterialTheme.colorScheme.surface
+    val low = if (isDarkSurface) lerp(tone, Color.Black, 0.5f) else tone
+    return remember(tone, low) {
+        listOf(
+            0f to tone.copy(alpha = 0.72f),
+            0.14f to tone.copy(alpha = 0.45f),
+            0.28f to tone.copy(alpha = 0.20f),
+            0.70f to tone.copy(alpha = 0.20f),
+            1f to low.copy(alpha = 0.56f),
+        )
     }
 }
 
@@ -105,14 +109,14 @@ internal fun TimelineBackground.name(photos: List<BackgroundPhoto>): String = wh
     }
 }
 
-private val darkSky = Brush.verticalGradient(
+private val darkSky = listOf(
     0.00f to Color(0xFF0B1929),
     0.30f to Color(0xFF152238),
     0.55f to Color(0xFF1C2D3A),
     0.75f to Color(0xFF1E3326),
     1.00f to Color(0xFF1A2B1A),
 )
-private val lightSky = Brush.verticalGradient(
+private val lightSky = listOf(
     0.00f to Color(0xFF87CEEB),
     0.25f to Color(0xFFB4D7E8),
     0.50f to Color(0xFFE8D5B5),
@@ -120,4 +124,6 @@ private val lightSky = Brush.verticalGradient(
     1.00f to Color(0xFF6B8E5A),
 )
 
-private fun defaultSky(dark: Boolean) = if (dark) darkSky else lightSky
+internal fun skyStops(dark: Boolean): List<Pair<Float, Color>> = if (dark) darkSky else lightSky
+
+private fun defaultSky(dark: Boolean) = Brush.verticalGradient(*skyStops(dark).toTypedArray())

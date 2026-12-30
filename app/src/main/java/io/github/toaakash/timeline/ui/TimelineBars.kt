@@ -26,9 +26,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -225,7 +227,7 @@ fun PhotoButton(background: TimelineBackground, onClick: () -> Unit, modifier: M
 /** "Now" takes the timeline back to today (F17). */
 @Composable
 fun NowButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GlassPill(modifier) {
+    GlassPill(modifier, solid = true) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -309,16 +311,30 @@ private fun StatusBar(
     }
 }
 
-/** A see-through panel in the photo's colour with a thin light edge (F54). */
+/**
+ * A pane of clear glass over the photo, or a tinted panel on the tabs without one (F54, F134). [solid] is
+ * for a pane that cards can pass behind.
+ */
 @Composable
-private fun GlassPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val glass = LocalGlass.current
+private fun GlassPill(modifier: Modifier = Modifier, solid: Boolean = false, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val light = !isDarkSurface
+    val clear = LocalBackdrop.current != null
+    val edge = LocalGlass.current.edge
     Surface(
         shape = CircleShape,
-        color = glass.panel,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, glass.edge),
+        color = Color.Transparent,
+        contentColor = colors.onSurface,
+        border = if (clear) BorderStroke(1.dp, remember(light) { glassRim(light) }) else BorderStroke(1.dp, edge),
         modifier = modifier,
-        content = content,
-    )
+    ) {
+        Box(
+            propagateMinConstraints = true,
+            modifier = Modifier.clearGlass(
+                panel = LocalGlass.current.panel,
+                texts = listOf(colors.onSurfaceVariant, colors.primary),
+                solid = solid,
+            ),
+        ) { content() }
+    }
 }

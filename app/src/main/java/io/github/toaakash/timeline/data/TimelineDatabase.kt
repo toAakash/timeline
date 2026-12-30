@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PersonEntity::class,
         SavedFilterEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class TimelineDatabase : RoomDatabase() {
@@ -86,6 +86,13 @@ abstract class TimelineDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS_3_4.forEach(db::execSQL)
         }
 
+        /** Version 5 lets a card be a favourite (F131). */
+        internal val STATEMENTS_4_5 = listOf("ALTER TABLE cards ADD COLUMN favourite INTEGER NOT NULL DEFAULT 0")
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS_4_5.forEach(db::execSQL)
+        }
+
         @Volatile
         private var instance: TimelineDatabase? = null
 
@@ -95,7 +102,7 @@ abstract class TimelineDatabase : RoomDatabase() {
                     context.applicationContext,
                     TimelineDatabase::class.java,
                     "timeline.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
             }
     }
 }

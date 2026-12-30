@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -49,6 +51,7 @@ private fun <T> Set<T>.toggled(item: T): Set<T> = if (item in this) this - item 
 internal fun CardFilter.summary(people: List<Person>): String {
     val names = people.filter { it.uid in this.people }.map { it.name }
     return buildList {
+        if (favourites) add(stringResource(R.string.filter_favourites))
         CardType.entries.filter { it in types }.forEach { add(stringResource(it.label)) }
         addAll(tags.map { "#$it" })
         addAll(names)
@@ -72,6 +75,18 @@ internal fun FilterChoices(filter: CardFilter, onChange: (CardFilter) -> Unit, c
         FilterChip(selected = on, onClick = { onChange(next) }, label = { Text(label) })
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = filter.favourites,
+            onClick = { onChange(filter.copy(favourites = !filter.favourites)) },
+            label = { Text(stringResource(R.string.filter_favourites)) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(if (filter.favourites) R.drawable.ic_star else R.drawable.ic_star_outline),
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+        )
         SectionLabel(stringResource(R.string.card_type))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CardType.entries.forEach {

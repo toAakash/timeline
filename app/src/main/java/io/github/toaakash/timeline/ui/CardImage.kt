@@ -21,14 +21,9 @@ internal fun rememberImageStore(): ImageStore {
     return remember(context) { ImageStore(context) }
 }
 
-/** A stored card photo, cropped to fill [modifier]; [maxEdgePx] caps the decoded size. */
+/** The stored photo [name], or null until it is loaded or if it can't be read. */
 @Composable
-fun CardImage(
-    name: String,
-    maxEdgePx: Int,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-) {
+internal fun rememberStoredImage(name: String, maxEdgePx: Int): ImageBitmap? {
     val store = rememberImageStore()
     val bitmap by produceState<ImageBitmap?>(
         initialValue = store.cached(name, maxEdgePx)?.asImageBitmap(),
@@ -37,6 +32,18 @@ fun CardImage(
     ) {
         value = store.load(name, maxEdgePx)?.asImageBitmap()
     }
+    return bitmap
+}
+
+/** A stored card photo, cropped to fill [modifier]; [maxEdgePx] caps the decoded size. */
+@Composable
+fun CardImage(
+    name: String,
+    maxEdgePx: Int,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    val bitmap = rememberStoredImage(name, maxEdgePx)
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         bitmap?.let {
             Image(

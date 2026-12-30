@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -334,10 +335,14 @@ fun HomeScreen(
     ) {
         PhotoTheme(tint, appDark) {
         Box(Modifier.fillMaxSize()) {
+            val backdrop = rememberBackdrop(background, appDark, weather.levels)
             if (onTimeline) {
-                TimelineBackdrop(background, appDark, Modifier.matchParentSize())
-                WeatherLayer(motion, light = !isDarkSurface, modifier = Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().backdropSource(backdrop)) {
+                    TimelineBackdrop(background, appDark, Modifier.matchParentSize())
+                    WeatherLayer(motion, light = !isDarkSurface, modifier = Modifier.matchParentSize())
+                }
             }
+            CompositionLocalProvider(LocalBackdrop provides backdrop.takeIf { onTimeline }) {
             Scaffold(
                 containerColor = if (onTimeline) Color.Transparent else MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
@@ -494,6 +499,7 @@ fun HomeScreen(
                     }
                 }
             }
+            }
 
             when (screen) {
                 null -> Unit
@@ -596,6 +602,7 @@ fun HomeScreen(
                             personId = it.uid
                         },
                         onShowOnTimeline = { showOnTimeline(card) },
+                        onFavourite = { onUpdateCard(card.copy(favourite = it)) },
                         onDelete = {
                             expandedCardId = null
                             actions.onTrashCard(card.id)

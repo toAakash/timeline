@@ -117,6 +117,7 @@ data class BundleCard(
     val people: List<String> = emptyList(),
     val images: List<String> = emptyList(),
     val voiceNotes: List<String> = emptyList(),
+    val favourite: Boolean = false,
 )
 
 /** A summary shown before an import is committed (F23). */
@@ -245,6 +246,7 @@ internal fun Card.toBundle(): BundleCard = BundleCard(
     people = people,
     images = images,
     voiceNotes = voiceNotes,
+    favourite = favourite,
 )
 
 internal fun JournalEntry.toBundle(): BundleJournalEntry = BundleJournalEntry(
@@ -302,4 +304,5 @@ internal fun BundleCard.toCard(timelineId: String): Card = Card(
     people = people,
     images = images,
     voiceNotes = voiceNotes,
+    favourite = favourite,
 ).withValidFields()

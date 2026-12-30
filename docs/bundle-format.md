@@ -102,7 +102,8 @@ A background is `default`, `preset:<id>` for a picture that ships with the app, 
   "links": [],
   "people": [],
   "images": ["7d9e.jpg"],
-  "voiceNotes": []
+  "voiceNotes": [],
+  "favourite": false
 }
 ```
 
@@ -130,6 +131,7 @@ A background is `default`, `preset:<id>` for a picture that ships with the app, 
 | `people` | array of string | Since version 3. `uid`s of people. |
 | `images` | array of string | Since version 3. Names under `images/`. The first is the card's preview. |
 | `voiceNotes` | array of string | Since version 3. Names under `audio/`. |
+| `favourite` | boolean | Optional, `false` when missing. Whether the user marked the card as a favourite (F131). Added to version 3 later, so older readers of version 3 may ignore it. |
 
 ## Other objects, since version 3
 

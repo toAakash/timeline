@@ -37,7 +37,7 @@ class LibraryStorageTest {
     fun `every new field survives storage and the bundle`() {
         val card = card("A").copy(
             uid = "u", type = CardType.Birthday, repeatsYearly = true, reminder = Reminder(7, LocalTime.of(20, 15)),
-            links = listOf("x", "y"), people = listOf("p"), images = listOf("a.jpg"), voiceNotes = listOf("v.m4a"),
+            links = listOf("x", "y"), people = listOf("p"), images = listOf("a.jpg"), voiceNotes = listOf("v.m4a"), favourite = true,
         )
         assertEquals(card, card.toEntity().toDomain())
         assertEquals(card, card.toBundle().toCard("t"))

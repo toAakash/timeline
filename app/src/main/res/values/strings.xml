@@ -58,6 +58,8 @@
     <string name="importance_4">Major</string>
     <string name="importance_5">Life event</string>
     <string name="importance_level">Importance %1$d of %2$d</string>
+    <string name="favourite">Favourite</string>
+    <string name="favourite_hint">Shows big on the timeline at every zoom</string>
 
     <!-- Date precision (F6) -->
     <string name="precision_day">Day</string>
@@ -292,6 +294,7 @@
     <string name="filter_hint">Matching cards show at every zoom, whatever their importance.</string>
     <string name="filter_tags">Tags</string>
     <string name="filter_more">Also</string>
+    <string name="filter_favourites">Favourites</string>
     <string name="filter_repeating">Every year</string>
     <string name="filter_photos">With photos</string>
     <string name="filter_voice">With voice notes</string>

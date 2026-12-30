@@ -105,6 +105,7 @@ internal fun CardEntity.toDomain(): Card = Card(
     people = people.toItems(),
     voiceNotes = voiceNotes.toItems(),
     deletedAt = deletedAt,
+    favourite = favourite,
 )
 
 internal fun Card.toEntity(): CardEntity = CardEntity(
@@ -133,6 +134,7 @@ internal fun Card.toEntity(): CardEntity = CardEntity(
     people = people.toColumn(),
     voiceNotes = voiceNotes.toColumn(),
     deletedAt = deletedAt,
+    favourite = favourite,
 )
 
 internal fun JournalEntryEntity.toDomain(): JournalEntry = JournalEntry(

@@ -14,6 +14,7 @@ data class CardFilter(
     val repeating: Boolean = false,
     val withPhotos: Boolean = false,
     val withVoice: Boolean = false,
+    val favourites: Boolean = false,
 ) {
     val isEmpty: Boolean get() = this == CardFilter()
 
@@ -23,7 +24,8 @@ data class CardFilter(
             (people.isEmpty() || card.people.any { it in people }) &&
             (!repeating || card.repeatsYearly) &&
             (!withPhotos || card.images.isNotEmpty()) &&
-            (!withVoice || card.voiceNotes.isNotEmpty())
+            (!withVoice || card.voiceNotes.isNotEmpty()) &&
+            (!favourites || card.favourite)
 }
 
 /** A filter kept under a name for one tap (F93). */

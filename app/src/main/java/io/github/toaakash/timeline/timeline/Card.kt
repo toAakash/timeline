@@ -56,6 +56,8 @@ data class Card(
     val voiceNotes: List<String> = emptyList(),
     // When the card was moved to the trash, or null while it is in use (F100).
     val deletedAt: Long? = null,
+    // Marked by the user, which shows the card big on the timeline at every zoom (F131, F133).
+    val favourite: Boolean = false,
     // Which yearly return this is: 0 for the card itself. Worked out for display and never stored.
     val occurrence: Int = 0,
 ) {
@@ -64,10 +66,18 @@ data class Card(
 
     /**
      * How much room the card gets as the view zooms out. Yearly returns count a little less than the
-     * day itself, so a birthday from every year doesn't bury the big things (F80).
+     * day itself, so a birthday from every year doesn't bury the big things (F80). A favourite counts as
+     * a life event (F133), but its returns don't.
      */
     val layoutImportance: Int
-        get() = if (occurrence == 0) importance else (importance - 1).coerceIn(MIN_IMPORTANCE, MAX_RETURN_IMPORTANCE)
+        get() = when {
+            occurrence != 0 -> (importance - 1).coerceIn(MIN_IMPORTANCE, MAX_RETURN_IMPORTANCE)
+            favourite -> MAX_IMPORTANCE
+            else -> importance
+        }
+
+    /** Whether the card is shown big on the timeline: an important one or a favourite (F132). */
+    val isFeatured: Boolean get() = layoutImportance >= FEATURED_IMPORTANCE
 
     /** The image shown on the card itself, or null if the card has none. */
     val previewImage: String? get() = images.firstOrNull()
@@ -93,6 +103,7 @@ data class Card(
         const val DEFAULT_IMPORTANCE = 2
         const val MAX_IMAGES = 100
         private const val MAX_RETURN_IMPORTANCE = 3
+        private const val FEATURED_IMPORTANCE = 4
     }
 }
 

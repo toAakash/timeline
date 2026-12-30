@@ -99,6 +99,7 @@ fun AddCardDialog(
     var type by rememberSaveable { mutableStateOf(source?.type ?: CardType.Event) }
     var color by rememberSaveable { mutableStateOf(source?.color ?: CardColor.Default) }
     var importance by rememberSaveable { mutableIntStateOf(source?.importance ?: Card.DEFAULT_IMPORTANCE) }
+    var favourite by rememberSaveable { mutableStateOf(source?.favourite ?: false) }
     var startEpochDay by rememberSaveable {
         mutableLongStateOf((source?.start?.date ?: initialDate).toEpochDay())
     }
@@ -183,6 +184,20 @@ fun AddCardDialog(
                             selected = importance == level,
                             onClick = { importance = level },
                             label = { Text(level.toString()) },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = favourite, onCheckedChange = { favourite = it })
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(stringResource(R.string.favourite))
+                        Text(
+                            text = stringResource(R.string.favourite_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -331,6 +346,7 @@ fun AddCardDialog(
                             reminder = reminderOf(reminderDays, reminderMinute),
                             links = links.toList(),
                             people = withPeople.toList(),
+                            favourite = favourite,
                         ),
                     )
                 },

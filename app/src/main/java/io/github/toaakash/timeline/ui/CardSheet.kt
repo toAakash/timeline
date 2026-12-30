@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -98,6 +99,7 @@ fun CardSheet(
     onOpenPerson: (Person) -> Unit = {},
     onShowOnTimeline: () -> Unit = {},
     onDelete: () -> Unit = {},
+    onFavourite: (Boolean) -> Unit = {},
 ) {
     val dark = isDarkSurface
     val glass = LocalGlass.current
@@ -184,6 +186,7 @@ fun CardSheet(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
+                    FavouriteButton(card.favourite, onFavourite)
                     IconButton(onClick = close) {
                         Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close))
                     }
@@ -303,6 +306,18 @@ fun CardSheet(
                 }
             }
         }
+    }
+}
+
+/** The star that makes a card a favourite (F131). */
+@Composable
+private fun FavouriteButton(on: Boolean, onChange: (Boolean) -> Unit) {
+    IconToggleButton(checked = on, onCheckedChange = onChange) {
+        Icon(
+            painter = painterResource(if (on) R.drawable.ic_star else R.drawable.ic_star_outline),
+            contentDescription = stringResource(R.string.favourite),
+            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
