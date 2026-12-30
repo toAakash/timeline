@@ -15,4 +15,9 @@ data class Timeline(
     val position: Int = 0,
     val backgroundMode: BackgroundMode = BackgroundMode.OnePhoto,
     val background: TimelineBackground = TimelineBackground.Default,
+    // What the timeline is about, and its ID, which never changes (F139, F140).
+    val kind: ProfileKind = ProfileKind.Person,
+    val profileId: String = "",
+    val about: String? = null,
+    val photo: String? = null,
 )

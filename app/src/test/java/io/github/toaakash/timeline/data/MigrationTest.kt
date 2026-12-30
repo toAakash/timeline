@@ -117,4 +117,22 @@ class MigrationTest {
         assertEquals(database(5).layout(), updated.layout())
         assertEquals(listOf(listOf<Any?>("Born", 0)), updated.rows("SELECT title, favourite FROM cards"))
     }
+
+    @Test
+    fun `updating from version 5 gives the same layout as a new database and keeps everything`() {
+        val updated = database(5)
+        listOf("india", "t").forEach {
+            updated.run("INSERT INTO timelines (id, name, startEpochDay, position, backgroundMode, background) VALUES ('$it', '$it', 1, 1, 'OnePhoto', 'default')")
+        }
+        updated.run(
+            "INSERT INTO cards (timelineId, title, startEpochDay, startPrecision, type, importance, color, tags, images, " +
+                "createdAt) VALUES ('t', 'Born', 9691, 'Day', 'Event', 5, 'Pink', 'a', 'x.jpg', 7)",
+        )
+        updated.run("INSERT INTO people (uid, name, emoji, note) VALUES ('p', 'Priya', NULL, 'Friend')")
+        TimelineDatabase.STATEMENTS_5_6.forEach { updated.run(it) }
+        assertEquals(database(6).layout(), updated.layout())
+        assertEquals(listOf(listOf<Any?>("india", "Place", ""), listOf<Any?>("t", "Person", "")), updated.rows("SELECT id, kind, profileId FROM timelines ORDER BY id"))
+        assertEquals(listOf(listOf<Any?>("Born", 0, null, "")), updated.rows("SELECT title, isPrivate, origin, sides FROM cards"))
+        assertEquals(listOf(listOf<Any?>("Priya", "Friend", null, 0, "Person")), updated.rows("SELECT name, note, profileId, keyVerified, kind FROM people"))
+    }
 }

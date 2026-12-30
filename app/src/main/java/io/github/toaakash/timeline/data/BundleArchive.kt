@@ -25,21 +25,25 @@ object BundleArchive {
     enum class Kind(internal val folder: String) { Image(IMAGES), Audio(AUDIO) }
 
     /** Writes a bundle to [out] without closing it. Files that are missing are skipped. */
-    fun write(json: String, images: List<File>, audio: List<File>, out: OutputStream) {
+    fun write(json: String, images: List<File>, audio: List<File>, out: OutputStream) =
+        write(json, images.associateBy { it.name }, audio.associateBy { it.name }, out)
+
+    /** The same, with the name that each file gets in the zip. */
+    fun write(json: String, images: Map<String, File>, audio: Map<String, File>, out: OutputStream) {
         val zip = ZipOutputStream(out)
         zip.putNextEntry(ZipEntry(JSON))
         zip.write(json.toByteArray())
         zip.closeEntry()
         // Photos and audio are compressed already, so don't spend time on them again.
         zip.setLevel(Deflater.NO_COMPRESSION)
-        fun add(folder: String, file: File) {
+        fun add(folder: String, name: String, file: File) {
             if (!file.isFile) return
-            zip.putNextEntry(ZipEntry(folder + file.name))
+            zip.putNextEntry(ZipEntry(folder + name))
             file.inputStream().use { it.copyTo(zip) }
             zip.closeEntry()
         }
-        images.distinctBy { it.name }.forEach { add(IMAGES, it) }
-        audio.distinctBy { it.name }.forEach { add(AUDIO, it) }
+        images.forEach { (name, file) -> add(IMAGES, name, file) }
+        audio.forEach { (name, file) -> add(AUDIO, name, file) }
         zip.finish()
         zip.flush()
     }

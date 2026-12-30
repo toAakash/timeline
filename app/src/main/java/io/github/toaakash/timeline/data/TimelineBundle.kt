@@ -4,16 +4,20 @@ import io.github.toaakash.timeline.timeline.BackgroundMode
 import io.github.toaakash.timeline.timeline.BackgroundPhoto
 import io.github.toaakash.timeline.timeline.BackgroundRange
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.CardSide
 import io.github.toaakash.timeline.timeline.DatePoint
 import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.JournalEntry
 import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.PersonRelation
+import io.github.toaakash.timeline.timeline.ProfileKind
 import io.github.toaakash.timeline.timeline.SavedFilter
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineBackground
 import io.github.toaakash.timeline.timeline.encode
 import io.github.toaakash.timeline.timeline.parseBackground
 import io.github.toaakash.timeline.timeline.parseCardWeather
+import io.github.toaakash.timeline.timeline.parseKind
 import io.github.toaakash.timeline.timeline.clampImportance
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
@@ -39,7 +43,23 @@ data class BundleFile(
 )
 
 @Serializable
-data class BundlePerson(val uid: String, val name: String, val emoji: String? = null, val note: String? = null)
+data class BundlePerson(
+    val uid: String,
+    val name: String,
+    val emoji: String? = null,
+    val note: String? = null,
+    // Added by 1.0.4 (F141).
+    val profileId: String? = null,
+    val key: String? = null,
+    val keyVerified: Boolean = false,
+    val kind: String = ProfileKind.Person.name,
+    val birthdayEpochDay: Long? = null,
+    val photo: String? = null,
+)
+
+/** What a person is to the owner of the timeline that lists it. */
+@Serializable
+data class BundleRelation(val person: String, val relation: String)
 
 @Serializable
 data class BundleJournalEntry(
@@ -74,6 +94,12 @@ data class BundleTimeline(
     val background: String = "default",
     val backgroundRanges: List<BundleBackgroundRange> = emptyList(),
     val homes: List<BundleHome> = emptyList(),
+    // Added by 1.0.4 (F139, F140, F145).
+    val kind: String = ProfileKind.Person.name,
+    val profileId: String = "",
+    val about: String? = null,
+    val photo: String? = null,
+    val relations: List<BundleRelation> = emptyList(),
 )
 
 /** A photo for a range of dates. Later entries win where ranges overlap. */
@@ -118,6 +144,11 @@ data class BundleCard(
     val images: List<String> = emptyList(),
     val voiceNotes: List<String> = emptyList(),
     val favourite: Boolean = false,
+    // Added by 1.0.4 (F148, F149, F156).
+    val isPrivate: Boolean = false,
+    val origin: String? = null,
+    val place: String? = null,
+    val sides: List<CardSide> = emptyList(),
 )
 
 /** A summary shown before an import is committed (F23). */
@@ -152,6 +183,7 @@ object TimelineBundle {
         journal: List<JournalEntry> = emptyList(),
         savedFilters: List<SavedFilter> = emptyList(),
         backgroundPhotos: List<BackgroundPhoto> = emptyList(),
+        relations: List<PersonRelation> = emptyList(),
     ): String {
         val bundle = BundleFile(
             exportedAt = exportedAt,
@@ -170,9 +202,15 @@ object TimelineBundle {
                     homes = homesByTimelineId[timeline.id].orEmpty().map {
                         BundleHome(it.country, it.start.toEpochDay())
                     },
+                    kind = timeline.kind.name,
+                    profileId = timeline.profileId,
+                    about = timeline.about,
+                    photo = timeline.photo,
+                    relations = relations.filter { it.timelineId == timeline.id }
+                        .map { BundleRelation(it.personUid, it.relation.name) },
                 )
             },
-            people = people.map { BundlePerson(it.uid, it.name, it.emoji, it.note) },
+            people = people.map { it.toBundle() },
             journal = journal.map { it.toBundle() },
             savedFilters = savedFilters.map { BundleFilter(it.name, it.filter.encode()) },
             backgroundPhotos = backgroundPhotos.map {
@@ -195,8 +233,9 @@ object TimelineBundle {
 
     /** Every photo that [file] names: on cards, in the journal and as backgrounds. */
     fun images(file: BundleFile): Set<String> =
-        (file.timelines.flatMap { it.cards }.flatMap { it.images } + file.journal.flatMap { it.images }).toSet() +
-            uploadedPhotos(file)
+        (file.timelines.flatMap { it.cards }.flatMap { card -> card.images + card.sides.flatMap { it.images } } +
+            file.journal.flatMap { it.images } + file.timelines.mapNotNull { it.photo } +
+            file.people.mapNotNull { it.photo }).toSet() + uploadedPhotos(file)
 
     /** Every voice note that [file] names. */
     fun voiceNotes(file: BundleFile): Set<String> =
@@ -223,6 +262,32 @@ object TimelineBundle {
     }
 }
 
+internal fun Person.toBundle(): BundlePerson = BundlePerson(
+    uid = uid,
+    name = name,
+    emoji = emoji,
+    note = note,
+    profileId = profileId,
+    key = key,
+    keyVerified = keyVerified,
+    kind = kind.name,
+    birthdayEpochDay = birthday?.toEpochDay(),
+    photo = photo,
+)
+
+internal fun BundlePerson.toPerson(): Person = Person(
+    uid = uid,
+    name = name,
+    emoji = emoji,
+    note = note,
+    profileId = profileId,
+    key = key,
+    keyVerified = keyVerified,
+    kind = parseKind(kind),
+    birthday = birthdayEpochDay?.let(LocalDate::ofEpochDay),
+    photo = photo,
+)
+
 internal fun Card.toBundle(): BundleCard = BundleCard(
     title = title,
     startEpochDay = start.date.toEpochDay(),
@@ -247,6 +312,10 @@ internal fun Card.toBundle(): BundleCard = BundleCard(
     images = images,
     voiceNotes = voiceNotes,
     favourite = favourite,
+    isPrivate = isPrivate,
+    origin = origin,
+    place = place,
+    sides = sides,
 )
 
 internal fun JournalEntry.toBundle(): BundleJournalEntry = BundleJournalEntry(
@@ -305,4 +374,8 @@ internal fun BundleCard.toCard(timelineId: String): Card = Card(
     images = images,
     voiceNotes = voiceNotes,
     favourite = favourite,
+    isPrivate = isPrivate,
+    origin = origin,
+    place = place,
+    sides = sides,
 ).withValidFields()

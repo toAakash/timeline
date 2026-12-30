@@ -15,6 +15,11 @@ data class TimelineEntity(
     val position: Int,
     @ColumnInfo(defaultValue = "'OnePhoto'") val backgroundMode: String = "OnePhoto",
     @ColumnInfo(defaultValue = "'default'") val background: String = "default",
+    // Added in version 6 (F139, F140).
+    @ColumnInfo(defaultValue = "'Person'") val kind: String = "Person",
+    @ColumnInfo(defaultValue = "''") val profileId: String = "",
+    val about: String? = null,
+    val photo: String? = null,
 )
 
 /**
@@ -63,6 +68,11 @@ data class CardEntity(
     val deletedAt: Long? = null,
     // Added in version 5 (F131).
     @ColumnInfo(defaultValue = "0") val favourite: Boolean = false,
+    // Added in version 6 (F148, F149, F156). Sides are a JSON list.
+    @ColumnInfo(defaultValue = "0") val isPrivate: Boolean = false,
+    val origin: String? = null,
+    val place: String? = null,
+    @ColumnInfo(defaultValue = "''") val sides: String = "",
 )
 
 /** A journal entry (F94). The journal is one for the whole app, so it belongs to no timeline. */
@@ -88,6 +98,53 @@ data class PersonEntity(
     val name: String,
     val emoji: String?,
     val note: String?,
+    // Added in version 6 (F141).
+    val profileId: String? = null,
+    @ColumnInfo(name = "publicKey") val key: String? = null,
+    @ColumnInfo(defaultValue = "0") val keyVerified: Boolean = false,
+    @ColumnInfo(defaultValue = "'Person'") val kind: String = "Person",
+    val birthdayEpochDay: Long? = null,
+    val photo: String? = null,
+)
+
+/** What a person is to the owner of a timeline (F145). */
+@Entity(
+    tableName = "relations",
+    primaryKeys = ["timelineId", "personUid"],
+    foreignKeys = [
+        ForeignKey(
+            entity = TimelineEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["timelineId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class RelationEntity(val timelineId: String, val personUid: String, val relation: String)
+
+/**
+ * A card as it was when it last went to or came from a person, which shows what changed since (F152).
+ * [localHash] is of the card on this phone, [wireHash] of the card in the file. [omitted] lists what the
+ * sender left out, so that sending the card back doesn't look like deleting it.
+ */
+@Entity(tableName = "shared_cards", primaryKeys = ["personUid", "cardUid"])
+data class SharedCardEntity(
+    val personUid: String,
+    val cardUid: String,
+    val localHash: String,
+    val wireHash: String,
+    val omitted: String,
+    val at: Long,
+)
+
+/** One time that cards went to or came from a person (F151). */
+@Entity(tableName = "share_history", indices = [Index("personUid")])
+data class ShareHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val personUid: String,
+    val sent: Boolean,
+    val cards: Int,
+    val at: Long,
 )
 
 /** A named filter (F93). [filter] is the JSON of a CardFilter. */

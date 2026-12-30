@@ -65,7 +65,7 @@ object Reminders {
             Intent(context, ReminderReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val next = nextReminder(cards, now.toLocal(zone))
+        val next = listOfNotNull(nextReminder(cards, now.toLocal(zone)), ShareReminders.sync(context, now.toLocal(zone))).minOrNull()
         if (next == null) {
             alarms.cancel(alarm)
         } else {

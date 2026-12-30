@@ -71,8 +71,11 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
+import io.github.toaakash.timeline.timeline.CardSide
 import io.github.toaakash.timeline.timeline.CardWeather
 import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.ProfileId
+import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.nextReturn
 import java.time.LocalDate
 import kotlin.math.max
@@ -100,6 +103,9 @@ fun CardSheet(
     onShowOnTimeline: () -> Unit = {},
     onDelete: () -> Unit = {},
     onFavourite: (Boolean) -> Unit = {},
+    me: Timeline? = null,
+    sender: String? = null,
+    onSide: (CardSide) -> Unit = {},
 ) {
     val dark = isDarkSurface
     val glass = LocalGlass.current
@@ -200,6 +206,9 @@ fun CardSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 CardTiming(card)
+                card.place?.let { TimingLine(R.drawable.ic_home, stringResource(R.string.in_place, it)) }
+                if (card.origin != null) TimingLine(R.drawable.ic_share, stringResource(R.string.from_person, sender ?: ProfileId.format(card.origin)))
+                if (card.isPrivate) TimingLine(R.drawable.ic_lock, stringResource(R.string.private_card))
 
                 Spacer(Modifier.height(16.dp))
 
@@ -275,6 +284,10 @@ fun CardSheet(
                             AssistChip(onClick = { onOpenPerson(person) }, label = { Text(person.label()) })
                         }
                     }
+                }
+
+                if (me != null && (card.sides.isNotEmpty() || people.isNotEmpty() || card.origin != null)) {
+                    CardSides(card.sides, me, onSide)
                 }
 
                 if (linked.isNotEmpty()) {

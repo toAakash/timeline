@@ -17,8 +17,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         JournalEntryEntity::class,
         PersonEntity::class,
         SavedFilterEntity::class,
+        RelationEntity::class,
+        SharedCardEntity::class,
+        ShareHistoryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class TimelineDatabase : RoomDatabase() {
@@ -93,6 +96,41 @@ abstract class TimelineDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS_4_5.forEach(db::execSQL)
         }
 
+        /**
+         * Version 6 adds IDs, profiles and sharing (F139-F157). A timeline gets its ID when the app starts, because
+         * that takes the phone's model.
+         */
+        internal val STATEMENTS_5_6 = listOf(
+            "ALTER TABLE timelines ADD COLUMN kind TEXT NOT NULL DEFAULT 'Person'",
+            "ALTER TABLE timelines ADD COLUMN profileId TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE timelines ADD COLUMN about TEXT",
+            "ALTER TABLE timelines ADD COLUMN photo TEXT",
+            "UPDATE timelines SET kind = 'Place' WHERE id = 'india'",
+            "ALTER TABLE cards ADD COLUMN isPrivate INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE cards ADD COLUMN origin TEXT",
+            "ALTER TABLE cards ADD COLUMN place TEXT",
+            "ALTER TABLE cards ADD COLUMN sides TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE people ADD COLUMN profileId TEXT",
+            "ALTER TABLE people ADD COLUMN publicKey TEXT",
+            "ALTER TABLE people ADD COLUMN keyVerified INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE people ADD COLUMN kind TEXT NOT NULL DEFAULT 'Person'",
+            "ALTER TABLE people ADD COLUMN birthdayEpochDay INTEGER",
+            "ALTER TABLE people ADD COLUMN photo TEXT",
+            "CREATE TABLE IF NOT EXISTS `relations` (`timelineId` TEXT NOT NULL, `personUid` TEXT NOT NULL, " +
+                "`relation` TEXT NOT NULL, PRIMARY KEY(`timelineId`, `personUid`), " +
+                "FOREIGN KEY(`timelineId`) REFERENCES `timelines`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE TABLE IF NOT EXISTS `shared_cards` (`personUid` TEXT NOT NULL, `cardUid` TEXT NOT NULL, " +
+                "`localHash` TEXT NOT NULL, `wireHash` TEXT NOT NULL, `omitted` TEXT NOT NULL, `at` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`personUid`, `cardUid`))",
+            "CREATE TABLE IF NOT EXISTS `share_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`personUid` TEXT NOT NULL, `sent` INTEGER NOT NULL, `cards` INTEGER NOT NULL, `at` INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS `index_share_history_personUid` ON `share_history` (`personUid`)",
+        )
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS_5_6.forEach(db::execSQL)
+        }
+
         @Volatile
         private var instance: TimelineDatabase? = null
 
@@ -102,7 +140,7 @@ abstract class TimelineDatabase : RoomDatabase() {
                     context.applicationContext,
                     TimelineDatabase::class.java,
                     "timeline.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
             }
     }
 }

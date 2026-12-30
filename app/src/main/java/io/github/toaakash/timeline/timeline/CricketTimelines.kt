@@ -11,6 +11,8 @@ import java.time.LocalDate
  * uid, so that a phone which already has the timeline gets just the ones it is missing. [homes] is where the
  * person was, which sets the weather.
  *
+ * The [Card.people] and [Card.links] of its cards are uids of [CricketTimelines.people] and of other built-in cards.
+ *
  * After its first paragraph, the notes of a card hold details such as the ground, each a paragraph of its own.
  * That way they can be added to the notes of a card that is already on a phone.
  */
@@ -19,10 +21,11 @@ data class BuiltInTimeline(
     val cards: List<Card>,
     val laterCards: List<Card> = emptyList(),
     val homes: List<Home> = emptyList(),
+    val relations: List<PersonRelation> = emptyList(),
 )
 
 /**
- * The careers of two Indian cricketers (F125), facts as of December 2026. An innings in a Test, which
+ * The careers of two Indian cricketers (F125) and the story of their team (F157), facts as of December 2026. An innings in a Test, which
  * takes days, is pinned to its month. Every score of 50 or more in [CricketInnings] has a card too, unless
  * it is already one of the main cards. The tags are there to try the filters with.
  */
@@ -30,7 +33,19 @@ object CricketTimelines {
     const val KOHLI = "virat-kohli"
     const val DHONI = "ms-dhoni"
 
-    fun all(): List<BuiltInTimeline> = listOf(kohli(), dhoni())
+    const val TEAM = "india-mens-cricket-team"
+
+    fun all(): List<BuiltInTimeline> = CricketConnections.connect(listOf(kohli(), dhoni(), team()))
+
+    /** The profiles that the cards are tagged with. Each is connected to the timeline with the same id. */
+    fun people(): List<Person> = listOf(
+        Person(KOHLI, "Virat Kohli", "👑", "Batter, and India's captain in all formats from 2017.",
+            profileId = ProfileId.builtIn(KOHLI), birthday = LocalDate.of(1988, 11, 5)),
+        Person(DHONI, "MS Dhoni", "🧤", "Wicketkeeper, and the captain who won all three of the ICC's limited-overs titles.",
+            profileId = ProfileId.builtIn(DHONI), birthday = LocalDate.of(1981, 7, 7)),
+        Person(TEAM, "Indian men's cricket team", "🏏", "Playing Tests since 1932.",
+            profileId = ProfileId.builtIn(TEAM), kind = ProfileKind.Team),
+    )
 
     private const val IPL = "IPL"
     private const val WORLD_TITLE = "World title"
@@ -42,10 +57,14 @@ object CricketTimelines {
     private const val FAREWELL = "Farewell"
     private const val HUNDRED = "Hundred"
     private const val FIFTY = "Fifty"
+    private const val FIRST = "First"
+    private const val SERIES = "Series win"
+    private const val FINAL = "Final"
 
     private val COLORS = mapOf(
         IPL to CardColor.Orange, WORLD_TITLE to CardColor.Blue, CAPTAIN to CardColor.Teal, FAMILY to CardColor.Pink,
         AWARD to CardColor.Green, INNINGS to CardColor.Red, DEBUT to CardColor.Green, FAREWELL to CardColor.Purple,
+        FIRST to CardColor.Green, SERIES to CardColor.Orange, FINAL to CardColor.Purple,
     )
 
     /** Reads "2011", "2011-04" or "2011-04-02" at the precision it is written in. */
@@ -78,6 +97,7 @@ object CricketTimelines {
                 importance = importance, notes = notes, color = COLORS.getValue(tag),
                 tags = (listOf(tag) + innings?.split(' ')?.let { inningsTags(it[1], it[2]) }.orEmpty()).distinct(), emoji = emoji,
                 repeatsYearly = type.usuallyRepeats,
+                uid = "$id-$date-${title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')}",
             )
         }
     }
@@ -89,14 +109,26 @@ object CricketTimelines {
         position: Int,
         innings: String,
         places: String,
+        about: String,
+        relations: Map<String, Relation>,
+        kind: ProfileKind = ProfileKind.Person,
         fill: Builder.() -> Unit,
     ): BuiltInTimeline {
         val main = Builder(id).apply(fill)
         return BuiltInTimeline(
-            Timeline(id = id, name = name, start = LocalDate.parse(born), position = position),
+            Timeline(
+                id = id,
+                name = name,
+                start = LocalDate.parse(born),
+                position = position,
+                kind = kind,
+                profileId = ProfileId.builtIn(id),
+                about = about,
+            ),
             main.cards,
             innings.lines().map { it.trim() }.filter { it.isNotEmpty() }.mapNotNull { inningsCard(id, it, main.shown) },
             CricketPlaces.homes(id, places),
+            relations.map { (person, relation) -> PersonRelation(id, person, relation) },
         )
     }
 
@@ -124,10 +156,16 @@ object CricketTimelines {
             color = if (isHundred(score)) CardColor.Red else CardColor.Default,
             tags = inningsTags(format, score),
             uid = "$id-$date-$format-${score.replace("*", "no")}",
+            people = when {
+                format == IPL -> emptyList()
+                CricketConnections.playedTogether(date, format) -> listOf(TEAM, if (id == KOHLI) DHONI else KOHLI)
+                else -> listOf(TEAM)
+            },
         )
     }
 
-    private fun kohli() = build(KOHLI, "Virat Kohli", "1988-11-05", 1, CricketInnings.KOHLI, CricketPlaces.KOHLI) {
+    private fun kohli() = build(KOHLI, "Virat Kohli", "1988-11-05", 1, CricketInnings.KOHLI, CricketPlaces.KOHLI,
+        "Batter from Delhi, and India's captain in all formats from 2017.", mapOf(DHONI to Relation.Teammate, TEAM to Relation.Team)) {
         card("1988-11-05", "Virat Kohli born", FAMILY, 5, "Born in Delhi.", Birthday, emoji = "🎂")
         card("2008-03-02", "Under-19 World Cup", WORLD_TITLE, 4,
             "Captained India to the title in Kuala Lumpur.", Milestone, emoji = "🏆")
@@ -188,7 +226,9 @@ object CricketTimelines {
             Milestone, innings = "2026-09-27 ODI 139*")
     }
 
-    private fun dhoni() = build(DHONI, "MS Dhoni", "1981-07-07", 2, CricketInnings.DHONI, CricketPlaces.DHONI) {
+    private fun dhoni() = build(DHONI, "MS Dhoni", "1981-07-07", 2, CricketInnings.DHONI, CricketPlaces.DHONI,
+        "Wicketkeeper from Ranchi, and the captain who won all three of the ICC's limited-overs titles.",
+        mapOf(KOHLI to Relation.Teammate, TEAM to Relation.Team)) {
         card("1981-07-07", "MS Dhoni born", FAMILY, 5, "Born in Ranchi.", Birthday, emoji = "🎂")
         card("2001", "Railway ticket examiner", DEBUT, 2,
             "Worked at Kharagpur station while playing for the railways.", Phase, end = "2003", emoji = "🚆")
@@ -240,5 +280,86 @@ object CricketTimelines {
         card("2025-06-09", "ICC Hall of Fame", AWARD, 4, "Inducted at a ceremony in London.", emoji = "⭐")
         card("2026-11-17", "Retires from the IPL", FAREWELL, 5,
             "278 matches, 5,439 runs and five titles. He stays with Chennai Super Kings as team mentor.", Milestone)
+    }
+    /** The team's own timeline. Results come from Cricsheet and the sources listed in the 1.0.4 requirements. */
+    private fun team() = build(TEAM, "Indian men's cricket team", "1932-06-25", 3, "", "1932-06-25 IN",
+        "India's team in Tests, one-day internationals and T20 internationals.",
+        mapOf(KOHLI to Relation.Member, DHONI to Relation.Member), ProfileKind.Team) {
+        card("1932-06-25", "First Test match", FIRST, 5, "Against England at Lord's in London. England won by 158 runs.",
+            Milestone, emoji = "🏏")
+        card("1933-12", "First Test century", FIRST, 3, "Lala Amarnath makes 118 against England in Bombay.")
+        card("1952-02-10", "First Test win", FIRST, 5, "India beat England by an innings and eight runs in Madras.",
+            Milestone, emoji = "🎉")
+        card("1968-03", "First Test series win abroad", SERIES, 3, "3-1 in New Zealand.", Milestone)
+        card("1971-04-19", "First series win in the West Indies", SERIES, 4, "1-0, in Sunil Gavaskar's first series.", Milestone)
+        card("1971-08-24", "First series win in England", SERIES, 4,
+            "India win by four wickets at The Oval in London, with Ajit Wadekar as captain.", Milestone)
+        card("1974-07-13", "First one-day international", FIRST, 3, "Against England in Leeds.")
+        card("1983-06-25", "Wins the World Cup", WORLD_TITLE, 5,
+            "Kapil Dev's team beat the West Indies in the final at Lord's.", Milestone, emoji = "🏆")
+        card("1984-04-13", "First Asia Cup", WORLD_TITLE, 3, "India win the first edition, played in Sharjah.", Milestone, emoji = "🏆")
+        card("1985-03-10", "Wins the World Championship of Cricket", WORLD_TITLE, 3,
+            "India beat Pakistan in the final in Melbourne.", Milestone, emoji = "🏆")
+        card("1999-02-07", "All ten wickets", INNINGS, 4,
+            "Anil Kumble takes 10 for 74 against Pakistan in Delhi, only the second bowler to take all ten in a Test innings.",
+            emoji = "🔥")
+        card("2001-03-15", "The Kolkata Test", INNINGS, 5,
+            "India beat Australia after following on, and go on to win the series 2-1.", emoji = "🔥")
+        card("2002-07-13", "NatWest Series final", FINAL, 3, "India beat England by two wickets at Lord's.", emoji = "🏆")
+        card("2002-09-30", "Shares the Champions Trophy", WORLD_TITLE, 3, "With Sri Lanka, after rain in Colombo.",
+            Milestone, emoji = "🏆")
+        card("2003-03-23", "World Cup final in Johannesburg", FINAL, 3, "Australia win by 125 runs.")
+        card("2004-04-16", "First Test series win in Pakistan", SERIES, 4,
+            "India win the last Test in Rawalpindi by an innings and 131 runs.", Milestone)
+        card("2004-12-23", "MS Dhoni's debut", DEBUT, 3, "In a one-day international against Bangladesh in Chittagong.")
+        card("2006-12-01", "First T20 international", FIRST, 3, "India beat South Africa by six wickets in Johannesburg.")
+        card("2007-09", "MS Dhoni captains India", CAPTAIN, 3,
+            "In T20 and one-day cricket until January 2017, and in Tests from 2008 to 2014.", Phase, end = "2017-01-04")
+        card("2007-09-24", "Wins the first World Twenty20", WORLD_TITLE, 5,
+            "India beat Pakistan by five runs in the final in Johannesburg.", Milestone, emoji = "🏆")
+        card("2008-08-18", "Virat Kohli's debut", DEBUT, 3, "In a one-day international against Sri Lanka in Dambulla.")
+        card("2009-12-06", "Number one in Tests", FIRST, 4,
+            "For the first time in the official ranking, after beating Sri Lanka in Mumbai.", Milestone)
+        card("2011-04-02", "Wins the World Cup again", WORLD_TITLE, 5,
+            "India beat Sri Lanka by six wickets in the final in Mumbai.", Milestone, emoji = "🏆")
+        card("2013-06-23", "Wins the Champions Trophy", WORLD_TITLE, 5,
+            "India beat England by five runs in the final in Birmingham.", Milestone, emoji = "🏆")
+        card("2013-11-16", "Sachin Tendulkar's last match", FAREWELL, 5,
+            "His 200th Test, against West Indies in Mumbai.", Milestone)
+        card("2014-12", "Virat Kohli captains the Test team", CAPTAIN, 3,
+            "68 Tests and 40 wins, more than any Indian captain before him.", Phase, end = "2022-01-15")
+        card("2017-01-04", "Dhoni hands over to Kohli", CAPTAIN, 4,
+            "MS Dhoni steps down, and Virat Kohli leads the one-day and T20 teams too.")
+        card("2018-09-28", "Seventh Asia Cup", WORLD_TITLE, 3,
+            "India beat Bangladesh by three wickets in the final in Dubai.", emoji = "🏆")
+        card("2019-01-07", "First Test series win in Australia", SERIES, 5, "2-1, after more than 70 years of touring there.",
+            Milestone)
+        card("2019-07-10", "World Cup semi-final in Manchester", FINAL, 3, "New Zealand win by 18 runs.")
+        card("2019-11-22", "First day-night Test at home", FIRST, 3,
+            "India beat Bangladesh by an innings and 46 runs in Kolkata.")
+        card("2020-08-15", "MS Dhoni retires", FAREWELL, 4, "350 ODIs, 90 Tests and 98 T20 internationals.")
+        card("2021-01-19", "Wins in Brisbane", SERIES, 5,
+            "India win the last Test by three wickets and the series in Australia 2-1.", Milestone, emoji = "🔥")
+        card("2021-06-23", "First World Test Championship final", FINAL, 3, "New Zealand win by eight wickets in Southampton.")
+        card("2022-10-23", "The chase in Melbourne", INNINGS, 4,
+            "India beat Pakistan off the last ball at the T20 World Cup.", emoji = "🔥")
+        card("2023-10-07", "Gold at the Asian Games", WORLD_TITLE, 3, "In Hangzhou, India's first in men's cricket.",
+            emoji = "🥇")
+        card("2023-11-19", "World Cup final at home", FINAL, 4, "Australia win by six wickets in Ahmedabad.")
+        card("2024-06-29", "Wins the T20 World Cup again", WORLD_TITLE, 5,
+            "India beat South Africa by seven runs in the final in Bridgetown.", Milestone, emoji = "🏆")
+        card("2025-03-09", "Third Champions Trophy", WORLD_TITLE, 5,
+            "India beat New Zealand by four wickets in the final in Dubai.", Milestone, emoji = "🏆")
+        card("2025-05-12", "Virat Kohli retires from Tests", FAREWELL, 4, "123 Tests, 9,230 runs and 30 centuries.")
+        card("2025-05-24", "Shubman Gill becomes Test captain", CAPTAIN, 3, "He takes over the one-day team in October too.")
+        card("2025-08-04", "Six-run win at The Oval", INNINGS, 4, "India draw the series in England 2-2.", emoji = "🔥")
+        card("2025-09-28", "Ninth Asia Cup", WORLD_TITLE, 3, "India beat Pakistan by five wickets in the final in Dubai.",
+            emoji = "🏆")
+        card("2026-03-08", "Third T20 World Cup", WORLD_TITLE, 5,
+            "India beat New Zealand by 96 runs in the final in Ahmedabad, with Suryakumar Yadav as captain.",
+            Milestone, emoji = "🏆")
+        card("2026-06-06", "Shreyas Iyer becomes T20 captain", CAPTAIN, 2, "He takes over from Suryakumar Yadav.")
+        card("2026-10-03", "Gold at the Asian Games again", WORLD_TITLE, 3,
+            "India beat Pakistan by 19 runs in the final in Japan.", emoji = "🥇")
     }
 }

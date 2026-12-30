@@ -100,6 +100,7 @@ fun AddCardDialog(
     var color by rememberSaveable { mutableStateOf(source?.color ?: CardColor.Default) }
     var importance by rememberSaveable { mutableIntStateOf(source?.importance ?: Card.DEFAULT_IMPORTANCE) }
     var favourite by rememberSaveable { mutableStateOf(source?.favourite ?: false) }
+    var isPrivate by rememberSaveable { mutableStateOf(source?.isPrivate ?: false) }
     var startEpochDay by rememberSaveable {
         mutableLongStateOf((source?.start?.date ?: initialDate).toEpochDay())
     }
@@ -196,6 +197,20 @@ fun AddCardDialog(
                         Text(stringResource(R.string.favourite))
                         Text(
                             text = stringResource(R.string.favourite_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(stringResource(R.string.private_card))
+                        Text(
+                            text = stringResource(R.string.private_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -347,6 +362,7 @@ fun AddCardDialog(
                             links = links.toList(),
                             people = withPeople.toList(),
                             favourite = favourite,
+                            isPrivate = isPrivate,
                         ),
                     )
                 },

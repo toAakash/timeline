@@ -5,6 +5,8 @@ import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.CardType
 import io.github.toaakash.timeline.timeline.CricketTimelines
 import io.github.toaakash.timeline.timeline.Home
+import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.ProfileKind
 import io.github.toaakash.timeline.timeline.SeasonTable
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.firstDay
@@ -21,7 +23,9 @@ import org.junit.Test
 class BuiltInTimelinesTest {
     private val dao = FakeTimelineDao()
     private val repository = TimelineRepository(dao, { LegacyPrefs.Snapshot(emptyList(), emptyMap(), null) }, { 1L })
-    private val ids = setOf(CricketTimelines.KOHLI, CricketTimelines.DHONI)
+    private val ids = setOf(CricketTimelines.KOHLI, CricketTimelines.DHONI, CricketTimelines.TEAM)
+
+    private val TEAM_NAME = CricketTimelines.all().last().timeline.name
 
     private suspend fun names() = repository.timelines.first().map { it.name }
 
@@ -34,9 +38,11 @@ class BuiltInTimelinesTest {
             assertTrue(cards.all { it.importance in Card.MIN_IMPORTANCE..Card.MAX_IMPORTANCE })
             assertTrue(cards.all { it.firstDay <= it.lastDay && it.firstDay >= timeline.start })
             assertTrue(cards.all { it == it.withValidFields() })
-            val birth = cards.single { it.type == CardType.Birthday }
-            assertEquals(timeline.start, birth.start.date)
-            assertTrue(birth.repeatsYearly)
+            if (timeline.kind == ProfileKind.Person) {
+                val birth = cards.single { it.type == CardType.Birthday }
+                assertEquals(timeline.start, birth.start.date)
+                assertTrue(birth.repeatsYearly)
+            }
             assertEquals(main.size, main.map { it.title }.distinct().size)
             assertEquals(later.size, later.map { it.uid }.distinct().size)
             assertEquals(timeline.start, homes.first().start)
@@ -81,7 +87,7 @@ class BuiltInTimelinesTest {
         val added = repository.addBuiltIns(emptySet(), firstBuild)
         repository.deleteTimeline(CricketTimelines.KOHLI)
         repository.addBuiltIns(added)
-        assertTrue(repository.allCards.first().all { it.timelineId == CricketTimelines.DHONI })
+        assertTrue(repository.allCards.first().none { it.timelineId == CricketTimelines.KOHLI })
     }
 
     @Test
@@ -137,7 +143,7 @@ class BuiltInTimelinesTest {
 
     @Test
     fun `both won the 2011 World Cup on the same day`() {
-        val days = CricketTimelines.all().map { all -> all.cards.single { it.title == "Wins the World Cup" }.start.date }
+        val days = CricketTimelines.all().take(2).map { all -> all.cards.single { it.title == "Wins the World Cup" }.start.date }
         assertEquals(List(2) { LocalDate.of(2011, 4, 2) }, days)
     }
 
@@ -145,7 +151,7 @@ class BuiltInTimelinesTest {
     fun `a new phone gets them after India`() = runBlocking {
         repository.seedIfEmpty()
         assertTrue(repository.addBuiltIns(emptySet()).containsAll(ids))
-        assertEquals(listOf("India", "Virat Kohli", "MS Dhoni"), names())
+        assertEquals(listOf("India", "Virat Kohli", "MS Dhoni", TEAM_NAME), names())
         assertTrue(repository.allCards.first().all { it.uid.isNotEmpty() })
     }
 
@@ -157,7 +163,7 @@ class BuiltInTimelinesTest {
         // Once with the note lost, as if the app was closed in between.
         repository.addBuiltIns(emptySet())
         repository.addBuiltIns(added)
-        assertEquals(listOf("My life", "Virat Kohli", "MS Dhoni"), names())
+        assertEquals(listOf("My life", "Virat Kohli", "MS Dhoni", TEAM_NAME), names())
         assertEquals(cards, repository.allCards.first().size)
     }
 
@@ -166,7 +172,7 @@ class BuiltInTimelinesTest {
         val added = repository.addBuiltIns(emptySet())
         repository.deleteTimeline(CricketTimelines.KOHLI)
         assertEquals(added, repository.addBuiltIns(added))
-        assertEquals(listOf("MS Dhoni"), names())
+        assertEquals(listOf("MS Dhoni", TEAM_NAME), names())
     }
 
     @Test
@@ -178,5 +184,51 @@ class BuiltInTimelinesTest {
         repository.deleteHome(home.id)
         repository.addBuiltIns(added)
         assertTrue(repository.homes("india").first().isEmpty())
+    }
+
+    /** People by name on the card with [title] of a timeline. */
+    private suspend fun tagged(timelineId: String, title: String): Set<String> {
+        val names = repository.peopleNow().associate { it.uid to it.name }
+        return repository.allCards.first().single { it.timelineId == timelineId && it.title == title }.people.map { names.getValue(it) }.toSet()
+    }
+
+    @Test
+    fun `the three cricket timelines are connected`() = runBlocking {
+        repository.addBuiltIns(emptySet())
+        repository.assignProfileIds()
+        val timelines = repository.timelinesNow().associateBy { it.id }
+        val people = repository.peopleNow()
+        ids.forEach { id -> assertTrue(people.any { it.profileId == timelines.getValue(id).profileId }) }
+        assertEquals(setOf("MS Dhoni", TEAM_NAME), tagged(CricketTimelines.KOHLI, "Wins the World Cup"))
+        assertEquals(setOf("Virat Kohli", TEAM_NAME), tagged(CricketTimelines.DHONI, "Wins the World Cup"))
+        assertEquals(setOf("Virat Kohli", "MS Dhoni"), tagged(CricketTimelines.TEAM, "Wins the World Cup again"))
+        val cards = repository.allCards.first().associateBy { it.uid }
+        val final = cards.values.single { it.title == "Wins the World Cup again" }
+        assertEquals(setOf(CricketTimelines.KOHLI, CricketTimelines.DHONI), final.links.map { cards.getValue(it).timelineId }.toSet())
+        // Nobody is tagged on their own timeline, and links lead somewhere.
+        val owners = people.associate { person -> person.uid to timelines.values.firstOrNull { it.profileId == person.profileId }?.id }
+        assertTrue(cards.values.all { card -> card.people.none { owners[it] == card.timelineId } && card.links.all { it in cards } })
+        assertTrue(repository.relations.first().any { it.timelineId == CricketTimelines.TEAM })
+    }
+
+    @Test
+    fun `a phone from 1_0_3 gets the team and the tags, and its own person called Dhoni is used`() = runBlocking {
+        val two = CricketTimelines.all().take(2).map { entry ->
+            entry.copy(cards = entry.cards.map { it.copy(uid = "", people = emptyList(), links = emptyList()) }, laterCards = entry.laterCards.map { it.copy(people = emptyList(), links = emptyList()) }, relations = emptyList())
+        }
+        val added = repository.addBuiltIns(emptySet(), two, emptyList()).filterNot { it.startsWith("cricket/") }.toSet()
+        repository.savePerson(Person("mine", "ms dhoni", note = "Thala"))
+        val before = repository.allCards.first().size
+        val now = repository.addBuiltIns(added)
+        val team = CricketTimelines.all().last()
+        assertEquals(before + team.cards.size + team.laterCards.size, repository.allCards.first().size)
+        val dhoni = repository.peopleNow().single { it.name.equals("MS Dhoni", ignoreCase = true) }
+        assertEquals("mine" to "Thala", dhoni.uid to dhoni.note)
+        assertEquals(setOf("ms dhoni", TEAM_NAME), tagged(CricketTimelines.KOHLI, "Wins the World Cup"))
+        // Untagged by the user, it stays untagged.
+        val card = repository.allCards.first().single { it.timelineId == CricketTimelines.KOHLI && it.title == "Wins the World Cup" }
+        repository.updateCard(card.copy(people = emptyList()))
+        repository.addBuiltIns(now)
+        assertTrue(tagged(CricketTimelines.KOHLI, "Wins the World Cup").isEmpty())
     }
 }

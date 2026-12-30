@@ -10,14 +10,21 @@ import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.IndiaTimeline
 import io.github.toaakash.timeline.timeline.JournalEntry
 import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.PersonRelation
 import io.github.toaakash.timeline.timeline.PhotoTint
+import io.github.toaakash.timeline.timeline.ProfileId
+import io.github.toaakash.timeline.timeline.ProfileKind
+import io.github.toaakash.timeline.timeline.Relation
 import io.github.toaakash.timeline.timeline.SavedFilter
+import io.github.toaakash.timeline.timeline.ShareEvent
+import io.github.toaakash.timeline.timeline.SharedCard
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineBackground
 import io.github.toaakash.timeline.timeline.cardsToUnlink
 import io.github.toaakash.timeline.timeline.encode
 import io.github.toaakash.timeline.timeline.parseBackground
 import io.github.toaakash.timeline.timeline.parseBackgroundMode
+import io.github.toaakash.timeline.timeline.parseKind
 import io.github.toaakash.timeline.timeline.trashCutoff
 import java.time.LocalDate
 import java.util.UUID
@@ -36,6 +43,8 @@ class TimelineRepository(
     private val dao: TimelineDao,
     private val legacy: () -> LegacyPrefs.Snapshot,
     private val now: () -> Long = System::currentTimeMillis,
+    // The phone's model, which goes into the ID of a new timeline (F140).
+    private val phone: String = "",
 ) {
     val timelines: Flow<List<Timeline>> =
         dao.observeTimelines().map { rows -> rows.map { it.toDomain() } }
@@ -62,6 +71,37 @@ class TimelineRepository(
 
     val people: Flow<List<Person>> = dao.observePeople().map { rows -> rows.map { it.toDomain() } }
 
+    /** What the people are to the owners of the timelines (F145). */
+    val relations: Flow<List<PersonRelation>> = dao.observeRelations().map { rows -> rows.mapNotNull { it.toDomain() } }
+
+    /** What went to or came from each person, and when (F151, F152). */
+    val sharedCards: Flow<List<SharedCard>> = dao.observeSharedCards().map { rows -> rows.map { it.toDomain() } }
+
+    val shareHistory: Flow<List<ShareEvent>> = dao.observeShareHistory().map { rows -> rows.map { it.toDomain() } }
+
+    suspend fun peopleNow(): List<Person> = dao.peopleOnce().map { it.toDomain() }
+
+    suspend fun timelinesNow(): List<Timeline> = dao.allTimelines().map { it.toDomain() }
+
+    suspend fun homesNow(timelineId: String): List<Home> = dao.homesOnce(timelineId).map { it.toDomain() }
+
+    suspend fun sharedCardsNow(): List<SharedCard> = dao.sharedCardsOnce().map { it.toDomain() }
+
+    suspend fun shareHistoryNow(): List<ShareEvent> = dao.shareHistoryOnce().map { it.toDomain() }
+
+    /** The cards with these uids, the trash included. */
+    suspend fun cardsWithUids(uids: Set<String>): List<Card> = dao.everyCardOnce().filter { it.uid in uids }.map { it.toDomain() }
+
+    /** Saves what a share changes in one go, and remembers it. */
+    suspend fun saveShare(people: List<Person>, new: List<Card>, changed: List<Card>, shared: List<SharedCard>, history: List<ShareEvent>) =
+        dao.saveShare(
+            people = people.map { it.toEntity() },
+            new = new.map { it.copy(createdAt = now()).toEntity() },
+            changed = changed.map { it.toEntity() },
+            rows = shared.map { SharedCardEntity(it.personUid, it.cardUid, it.localHash, it.wireHash, it.omitted.sorted().joinToString(","), now()) },
+            history = history.map { ShareHistoryEntity(personUid = it.personUid, sent = it.sent, cards = it.cards, at = it.at) },
+        )
+
     val savedFilters: Flow<List<SavedFilter>> = dao.observeFilters().map { rows -> rows.mapNotNull { it.toDomain() } }
 
     suspend fun activeCards(): List<Card> = dao.everyCardOnce().filter { it.deletedAt == null }.map { it.toDomain() }
@@ -85,6 +125,15 @@ class TimelineRepository(
         dao.everyCardOnce().map { it.toDomain() }.filter { uid in it.people }
             .map { it.copy(people = it.people - uid).toEntity() },
     )
+
+    /** Sets what a person is to the owner of a timeline, or takes it away with null. */
+    suspend fun setRelation(timelineId: String, personUid: String, relation: Relation?) {
+        if (relation == null) {
+            dao.deleteRelation(timelineId, personUid)
+        } else {
+            dao.upsertRelations(listOf(PersonRelation(timelineId, personUid, relation).toEntity()))
+        }
+    }
 
     suspend fun saveFilter(filter: SavedFilter) = dao.upsertFilters(listOf(filter.toEntity()))
 
@@ -116,7 +165,8 @@ class TimelineRepository(
         val backgrounds = dao.allTimelines().flatMap { timeline ->
             dao.rangesOnce(timeline.id).map { it.background } + timeline.background
         }.mapNotNull { (parseBackground(it) as? TimelineBackground.Custom)?.file }
-        return (dao.everyCardOnce().flatMap { it.toDomain().images } +
+        return (dao.everyCardOnce().map { it.toDomain() }.flatMap { card -> card.images + card.sides.flatMap { it.images } } +
+            dao.allTimelines().mapNotNull { it.photo } + dao.peopleOnce().mapNotNull { it.photo } +
             dao.everyEntryOnce().flatMap { it.toDomain().images } +
             dao.photosOnce().map { it.file } + backgrounds).toSet()
     }
@@ -187,18 +237,42 @@ class TimelineRepository(
     suspend fun moveCard(cardId: Long, newTimelineId: String) = dao.moveCard(cardId, newTimelineId)
 
     /** Creates a timeline at the end of the list and returns its new id. */
-    suspend fun addTimeline(name: String, start: LocalDate): String {
+    suspend fun addTimeline(name: String, start: LocalDate, kind: ProfileKind = ProfileKind.Person): String {
         val id = UUID.randomUUID().toString()
         dao.upsertTimeline(
-            TimelineEntity(id = id, name = name, startEpochDay = start.toEpochDay(), position = dao.maxTimelinePosition() + 1),
+            TimelineEntity(
+                id = id,
+                name = name,
+                startEpochDay = start.toEpochDay(),
+                position = dao.maxTimelinePosition() + 1,
+                kind = kind.name,
+                profileId = ProfileId.of(name, now(), phone),
+            ),
         )
         return id
     }
 
-    suspend fun renameTimeline(id: String, name: String) {
-        val existing = dao.allTimelines().firstOrNull { it.id == id } ?: return
-        dao.upsertTimeline(existing.copy(name = name))
+    /** Saves the profile of a timeline (F144). Its ID stays as it is, whatever changes. */
+    suspend fun saveProfile(timeline: Timeline) {
+        val existing = dao.allTimelines().firstOrNull { it.id == timeline.id } ?: return
+        dao.upsertTimeline(
+            existing.copy(
+                name = timeline.name,
+                startEpochDay = timeline.start.toEpochDay(),
+                kind = timeline.kind.name,
+                about = timeline.about,
+                photo = timeline.photo,
+            ),
+        )
     }
+
+    /** Gives an ID to every timeline without one: those from before 1.0.4, or from an old export (F140). */
+    suspend fun assignProfileIds() = dao.allTimelines().filter { it.profileId.isEmpty() }.forEach {
+        dao.upsertTimeline(it.copy(profileId = newProfileId(it.id, it.name)))
+    }
+
+    private fun newProfileId(timelineId: String, name: String): String =
+        if (timelineId in BUILT_IN) ProfileId.builtIn(timelineId) else ProfileId.of(name, now(), phone)
 
     suspend fun deleteTimeline(id: String) = dao.deleteTimeline(id)
 
@@ -213,15 +287,18 @@ class TimelineRepository(
     /**
      * Builds the JSON of an export: everything, or just the timelines in [timelineIds] with the people
      * on their cards (F22). The journal and saved filters only come with everything, so sharing one
-     * timeline never gives away a diary (F105).
+     * timeline never gives away a diary (F105). Private cards are left out of it for the same reason (F148).
      */
     suspend fun exportBundle(timelineIds: List<String>?, exportedAt: Long): String {
         val all = dao.allTimelines().map { it.toDomain() }.sortedBy { it.position }
         val chosen = if (timelineIds == null) all else all.filter { it.id in timelineIds }
-        val cards = chosen.associate { timeline -> timeline.id to dao.cardsOnce(timeline.id).map { it.toDomain() } }
+        val cards = chosen.associate { timeline ->
+            timeline.id to dao.cardsOnce(timeline.id).map { it.toDomain() }.filter { timelineIds == null || !it.isPrivate }
+        }
+        val relations = dao.relationsOnce().mapNotNull { it.toDomain() }.filter { row -> chosen.any { it.id == row.timelineId } }
         val ranges = chosen.associate { timeline -> timeline.id to dao.rangesOnce(timeline.id).map { it.toDomain() } }
         val people = dao.peopleOnce().map { it.toDomain() }
-        val peopleOnCards = cards.values.flatten().flatMap { it.people }.toSet()
+        val peopleOnCards = (cards.values.flatten().flatMap { it.people } + relations.map { it.personUid }).toSet()
         val photos = dao.photosOnce().map { it.toDomain() }
         val photosUsed = (chosen.map { it.background } + ranges.values.flatten().map { it.background })
             .mapNotNull { (it as? TimelineBackground.Custom)?.file }.toSet()
@@ -237,6 +314,7 @@ class TimelineRepository(
             journal = if (timelineIds == null) activeEntries() else emptyList(),
             savedFilters = if (timelineIds == null) dao.filtersOnce().mapNotNull { it.toDomain() } else emptyList(),
             backgroundPhotos = photos.filter { it.file in photosUsed },
+            relations = relations,
         )
     }
 
@@ -250,13 +328,18 @@ class TimelineRepository(
      * voice note that was copied in; one that is missing from it is left off its card.
      */
     suspend fun applyImport(file: BundleFile, conflict: ImportConflict, media: Map<String, String> = emptyMap()) {
-        val existingIds = dao.allTimelines().map { it.id }.toSet()
+        val here = dao.allTimelines().associateBy { it.id }
+        val existingIds = here.keys
         val replaceIds = if (conflict == ImportConflict.Replace) {
             file.timelines.map { it.id }.filter { it in existingIds }
         } else {
             emptyList()
         }
-        val keptUids = dao.everyCardOnce().filter { it.timelineId !in replaceIds }.map { it.uid }.toSet()
+        // An export of one timeline leaves out its private cards, so replacing it must not lose them (F148).
+        val uidsInFile = file.timelines.flatMap { timeline -> timeline.cards.map { it.uid } }.toSet()
+        val privateCards = dao.everyCardOnce()
+            .filter { it.timelineId in replaceIds && it.isPrivate && it.deletedAt == null && it.uid !in uidsInFile }
+        val keptUids = (dao.everyCardOnce().filter { it.timelineId !in replaceIds } + privateCards).map { it.uid }.toSet()
 
         // A card that is already here, or is in the file twice, gets a new uid. Links follow it.
         val newUids = HashMap<String, String>()
@@ -274,6 +357,7 @@ class TimelineRepository(
         val cards = ArrayList<Card>()
         val homes = ArrayList<HomeEntity>()
         val ranges = ArrayList<BackgroundRangeEntity>()
+        val relations = ArrayList<RelationEntity>()
 
         fun background(text: String): TimelineBackground = when (val parsed = parseBackground(text)) {
             is TimelineBackground.Custom -> TimelineBackground.Custom(media[parsed.file] ?: parsed.file)
@@ -291,8 +375,17 @@ class TimelineRepository(
                     position = nextPosition++,
                     backgroundMode = parseBackgroundMode(bundleTimeline.backgroundMode).name,
                     background = background(bundleTimeline.background).encode(),
+                    kind = parseKind(bundleTimeline.kind).name,
+                    // An ID that this timeline has here already stays (F140).
+                    profileId = here[bundleTimeline.id]?.profileId?.ifEmpty { null }
+                        ?: ProfileId.parse(bundleTimeline.profileId)
+                        ?: newProfileId(bundleTimeline.id, bundleTimeline.name),
+                    about = bundleTimeline.about,
+                    photo = bundleTimeline.photo?.let { media[it] },
                 ),
             )
+            bundleTimeline.relations.filter { it.person in knownPeople }
+                .forEach { relations.add(RelationEntity(targetId, it.person, it.relation)) }
             bundleTimeline.homes.forEach { homes.add(it.toHome(targetId).toEntity()) }
             // The file lists ranges in the order they were saved, which decides overlaps.
             bundleTimeline.backgroundRanges
@@ -308,6 +401,7 @@ class TimelineRepository(
                         images = card.images.mapNotNull { media[it] },
                         voiceNotes = card.voiceNotes.mapNotNull { media[it] },
                         people = card.people.filter { it in knownPeople },
+                        sides = card.sides.map { side -> side.copy(images = side.images.mapNotNull { media[it] }) },
                     ),
                 )
             }
@@ -339,7 +433,7 @@ class TimelineRepository(
                     // Links to cards that are neither in the file nor already here lead nowhere.
                     card.copy(links = card.links.mapNotNull { newUids[it] ?: it.takeIf { uid -> uid in keptUids } })
                         .toEntity()
-                },
+                } + privateCards.map { it.copy(id = 0L) },
                 homes = homes,
                 ranges = ranges,
                 photos = file.backgroundPhotos.mapNotNull { photo ->
@@ -348,7 +442,12 @@ class TimelineRepository(
                     }
                 },
                 people = file.people.filter { it.uid !in peopleHere }
-                    .map { PersonEntity(it.uid, it.name, it.emoji, it.note) },
+                    .map { bundled ->
+                        val person = bundled.toPerson()
+                        // Someone else's file can't vouch for a key.
+                        person.copy(photo = person.photo?.let { media[it] }, keyVerified = false).toEntity()
+                    },
+                relations = relations.distinctBy { it.timelineId to it.personUid },
                 entries = entries,
                 filters = file.savedFilters.filter { parseFilter(it.filter) != null }
                     .filter { (it.name to it.filter) !in filtersHere }
@@ -391,8 +490,12 @@ class TimelineRepository(
      *   deleted since is in it too, so it doesn't come back.
      * @return the ids and uids to remember as added.
      */
-    suspend fun addBuiltIns(added: Set<String>, builtIn: List<BuiltInTimeline> = CricketTimelines.all()): Set<String> {
-        val all = added + builtIn.flatMap { entry -> entry.laterCards.map { it.uid } + entry.timeline.id + entry.homesKey + entry.detailsKey } + INDIA_HOME
+    suspend fun addBuiltIns(
+        added: Set<String>,
+        builtIn: List<BuiltInTimeline> = CricketTimelines.all(),
+        people: List<Person> = CricketTimelines.people(),
+    ): Set<String> {
+        val all = added + builtIn.flatMap { entry -> entry.laterCards.map { it.uid } + entry.timeline.id + entry.homesKey + entry.detailsKey } + INDIA_HOME + CONNECTIONS
         if (all.size == added.size) return added
         val timelinesHere = dao.allTimelines().map { it.id }.toSet()
         val allHere = dao.everyCardOnce().map { it.toDomain() }
@@ -414,12 +517,64 @@ class TimelineRepository(
         dao.importAll(
             ImportRows(
                 timelines = new.mapIndexed { index, it -> it.timeline.copy(position = first + index).toEntity() },
-                cards = (new.flatMap { it.cards }.map { it.copy(uid = newUid()) } + later).map { it.toEntity() },
+                // Links and people are filled in below, once every card is here.
+                cards = (new.flatMap { it.cards }.map { if (it.uid.isEmpty() || it.uid in cardsHere) it.copy(uid = newUid()) else it } + later)
+                    .map { it.copy(links = emptyList(), people = emptyList()).toEntity() },
                 homes = homes.map { it.toEntity() },
             ),
         )
         dao.updateCards(detailed.map { it.toEntity() })
+        val fresh = (new.flatMap { it.cards } + later).map { it.uid }.toSet()
+        connect(builtIn.filter { it.timeline.id in open }, people, fresh.takeIf { CONNECTIONS in added })
         return all
+    }
+
+    /**
+     * Tags and links the cards of [builtIn] timelines as they come with the app (F157): all of them, or just those
+     * in [only]. A phone may have a card under another uid, and may have a person of that name already, who is then
+     * connected instead of added twice.
+     */
+    private suspend fun connect(builtIn: List<BuiltInTimeline>, people: List<Person>, only: Set<String>?) {
+        val here = dao.everyCardOnce().map { it.toDomain() }.groupBy { it.timelineId }
+        // The card on this phone for each built-in one, by the built-in uid.
+        val found = HashMap<String, Card>()
+        builtIn.forEach { entry ->
+            val cards = here[entry.timeline.id].orEmpty()
+            val byUid = cards.associateBy { it.uid }
+            val byTitle = cards.associateBy { it.title to it.start }
+            (entry.cards + entry.laterCards).forEach { card ->
+                (byUid[card.uid] ?: byTitle[card.title to card.start])?.let { found[card.uid] = it }
+            }
+        }
+        val shipped = builtIn.flatMap { it.cards + it.laterCards }.filter { it.uid in found && (only == null || it.uid in only) }
+        val peopleHere = dao.peopleOnce().map { it.toDomain() }
+        val wanted = (shipped.flatMap { it.people } + builtIn.flatMap { it.relations }.map { it.personUid }).toSet()
+        val persons = HashMap<String, Person>()
+        people.filter { it.uid in wanted }.forEach { person ->
+            val match = peopleHere.firstOrNull { it.uid == person.uid }
+                ?: peopleHere.firstOrNull { it.profileId == null && it.name.equals(person.name, ignoreCase = true) }
+            when {
+                match != null -> persons[person.uid] = if (match.profileId == null) match.copy(profileId = person.profileId) else match
+                // Someone the user removed stays away.
+                only == null -> persons[person.uid] = person
+            }
+        }
+        dao.upsertPeople(persons.values.filter { it !in peopleHere }.map { it.toEntity() })
+        if (only == null) {
+            val known = dao.relationsOnce().map { it.timelineId to it.personUid }.toSet()
+            val relations = builtIn.flatMap { it.relations }
+                .mapNotNull { row -> persons[row.personUid]?.let { row.copy(personUid = it.uid) } }
+                .filter { (it.timelineId to it.personUid) !in known }
+            dao.upsertRelations(relations.map { it.toEntity() })
+        }
+        val changed = shipped.mapNotNull { card ->
+            val mine = found.getValue(card.uid)
+            mine.copy(
+                people = (mine.people + card.people.mapNotNull { persons[it]?.uid }).distinct(),
+                links = (mine.links + card.links.mapNotNull { found[it]?.uid }).distinct(),
+            ).takeIf { it != mine }
+        }
+        dao.updateCards(changed.map { it.toEntity() })
     }
 
     /**
@@ -447,5 +602,7 @@ class TimelineRepository(
 
     private companion object {
         const val INDIA_HOME = "india/homes"
+        const val CONNECTIONS = "cricket/connections-1"
+        val BUILT_IN = setOf(IndiaTimeline.ID, CricketTimelines.KOHLI, CricketTimelines.DHONI, CricketTimelines.TEAM)
     }
 }

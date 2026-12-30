@@ -20,7 +20,14 @@ object IndiaTimeline {
     /** 15 August 1947, the day the timeline is anchored to. */
     private val INDEPENDENCE = LocalDate.of(1947, Month.AUGUST, 15)
 
-    fun timeline(): Timeline = Timeline(id = ID, name = "India", start = INDEPENDENCE, position = 0)
+    fun timeline(): Timeline = Timeline(
+        id = ID,
+        name = "India",
+        start = INDEPENDENCE,
+        position = 0,
+        kind = ProfileKind.Place,
+        profileId = ProfileId.builtIn(ID),
+    )
 
     /** The place its weather comes from. */
     fun home(): Home = Home(timelineId = ID, country = "IN", start = INDEPENDENCE)

@@ -8,9 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,14 +22,16 @@ import androidx.compose.ui.unit.dp
 import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.ProfileKind
 import io.github.toaakash.timeline.timeline.Timeline
-import io.github.toaakash.timeline.timeline.storyWith
 
 /** Everyone the user has added, with how many cards they share (F101). */
 @Composable
 internal fun PeopleScreen(
     people: List<Person>,
     cards: List<Card>,
+    me: Timeline,
+    timelines: List<Timeline>,
     onOpen: (Person) -> Unit,
     onSave: (Person) -> Unit,
     onBack: () -> Unit,
@@ -59,80 +59,31 @@ internal fun PeopleScreen(
                     ListCard(
                         onClick = { onOpen(person) },
                         title = person.name,
-                        lead = {
-                            LeadPicture(null, person.emoji ?: person.name.take(1).uppercase(), MaterialTheme.colorScheme.primary)
-                        },
-                    ) { DetailText(pluralText(R.plurals.card_count, counts[person.uid] ?: 0)) }
+                        lead = { PersonAvatar(person) },
+                    ) {
+                        DetailText(
+                            listOfNotNull(
+                                stringResource(person.kind.label).takeIf { person.kind != ProfileKind.Person },
+                                pluralText(R.plurals.card_count, counts[person.uid] ?: 0),
+                                stringResource(R.string.id_connected).takeIf { person.profileId != null },
+                            ).joinToString(" · "),
+                        )
+                    }
                 }
             }
         }
     }
     if (adding) {
-        PersonDialog(null, onDismiss = { adding = false }, onSave = {
-            onSave(it)
-            adding = false
-        })
-    }
-}
-
-/** The user's story with one person: every card they are on, oldest first (F103). */
-@Composable
-internal fun PersonScreen(
-    person: Person,
-    cards: List<Card>,
-    timelines: List<Timeline>,
-    onOpenCard: (Card) -> Unit,
-    onShowOnTimeline: () -> Unit,
-    onSave: (Person) -> Unit,
-    onDelete: () -> Unit,
-    onBack: () -> Unit,
-) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
-    val story = remember(person, cards) { storyWith(person, cards) }
-    val names = remember(timelines) { timelines.associate { it.id to it.name } }
-    SubScreen(
-        title = person.label(),
-        onBack = onBack,
-        actions = {
-            IconButton(onClick = { editing = true }) { Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.edit)) }
-            IconButton(onClick = { deleting = true }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete)) }
-        },
-    ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            person.note?.let { item(key = "note") { Text(it) } }
-            if (story.isEmpty()) {
-                item(key = "empty") { Text(stringResource(R.string.person_no_cards, person.name)) }
-            } else {
-                item(key = "show") {
-                    TextButton(onClick = onShowOnTimeline) { Text(stringResource(R.string.show_on_timeline)) }
-                }
-            }
-            items(story, key = { it.id }) { card ->
-                CardRow(card, onClick = { onOpenCard(card) }, timelineName = names[card.timelineId])
-            }
-        }
-    }
-    if (editing) {
-        PersonDialog(person, onDismiss = { editing = false }, onSave = {
-            onSave(it)
-            editing = false
-        })
-    }
-    if (deleting) {
-        ConfirmDialog(
-            title = stringResource(R.string.delete_person, person.name),
-            text = stringResource(R.string.delete_person_text),
-            confirm = stringResource(R.string.remove),
-            onConfirm = {
-                deleting = false
-                onDelete()
+        PersonDialog(
+            existing = null,
+            onDismiss = { adding = false },
+            onSave = {
+                onSave(it)
+                adding = false
             },
-            onDismiss = { deleting = false },
+            me = me,
+            people = people,
+            timelines = timelines,
         )
     }
 }

@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Row
 import io.github.toaakash.timeline.R
-import io.github.toaakash.timeline.data.newUid
 import io.github.toaakash.timeline.data.toTime
 import io.github.toaakash.timeline.reminders.Reminders
 import io.github.toaakash.timeline.timeline.Card
@@ -196,40 +195,6 @@ internal fun PeopleChips(people: List<Person>, selected: Set<String>, onToggle: 
             },
         )
     }
-}
-
-@Composable
-internal fun PersonDialog(existing: Person?, onDismiss: () -> Unit, onSave: (Person) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
-    var emoji by rememberSaveable { mutableStateOf(existing?.emoji.orEmpty()) }
-    var note by rememberSaveable { mutableStateOf(existing?.note.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (existing == null) R.string.add_person else R.string.edit_person)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.person_name)) })
-                OutlinedTextField(emoji, { emoji = it.take(8) }, singleLine = true, label = { Text(stringResource(R.string.card_emoji)) })
-                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.person_note)) })
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = {
-                    onSave(
-                        Person(
-                            uid = existing?.uid ?: newUid(),
-                            name = name.trim(),
-                            emoji = emoji.trim().ifBlank { null },
-                            note = note.trim().ifBlank { null },
-                        ),
-                    )
-                },
-            ) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
 }
 
 /** The cards that a card is linked to, each with a way to take the link off (F75). */

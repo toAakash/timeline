@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.toaakash.timeline"
         minSdk = 26 // Android 8.0. Requirements D1, recommended answer.
         targetSdk = 36 // Android 16. Requirements D7, recommended answer.
-        versionCode = 3
-        versionName = "1.0.3"
+        versionCode = 4
+        versionName = "1.0.4"
     }
 
     compileOptions {
@@ -47,6 +47,9 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.play.services.nearby)
+    implementation(libs.zxing.core)
+    implementation(libs.zxing.embedded)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
 

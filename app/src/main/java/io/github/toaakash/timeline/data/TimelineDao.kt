@@ -100,10 +100,62 @@ interface TimelineDao {
     @Query("DELETE FROM people WHERE uid = :uid")
     suspend fun deletePersonRow(uid: String)
 
+    @Query("SELECT * FROM relations")
+    fun observeRelations(): Flow<List<RelationEntity>>
+
+    @Query("SELECT * FROM relations")
+    suspend fun relationsOnce(): List<RelationEntity>
+
+    @Upsert
+    suspend fun upsertRelations(relations: List<RelationEntity>)
+
+    @Query("DELETE FROM relations WHERE timelineId = :timelineId AND personUid = :personUid")
+    suspend fun deleteRelation(timelineId: String, personUid: String)
+
+    @Query("DELETE FROM relations WHERE personUid = :personUid")
+    suspend fun deleteRelationsOf(personUid: String)
+
+    @Query("SELECT * FROM shared_cards")
+    fun observeSharedCards(): Flow<List<SharedCardEntity>>
+
+    @Query("SELECT * FROM shared_cards")
+    suspend fun sharedCardsOnce(): List<SharedCardEntity>
+
+    @Upsert
+    suspend fun upsertSharedCards(rows: List<SharedCardEntity>)
+
+    @Query("DELETE FROM shared_cards WHERE personUid = :personUid")
+    suspend fun deleteSharedCardsOf(personUid: String)
+
+    @Query("SELECT * FROM share_history ORDER BY at DESC")
+    fun observeShareHistory(): Flow<List<ShareHistoryEntity>>
+
+    @Query("SELECT * FROM share_history ORDER BY at DESC")
+    suspend fun shareHistoryOnce(): List<ShareHistoryEntity>
+
+    @Insert
+    suspend fun insertShareHistory(rows: List<ShareHistoryEntity>)
+
+    @Query("DELETE FROM share_history WHERE personUid = :personUid")
+    suspend fun deleteShareHistoryOf(personUid: String)
+
+    /** Saves everything that accepting a share changes, in one go. */
+    @Transaction
+    suspend fun saveShare(people: List<PersonEntity>, new: List<CardEntity>, changed: List<CardEntity>, rows: List<SharedCardEntity>, history: List<ShareHistoryEntity>) {
+        upsertPeople(people)
+        insertCards(new)
+        updateCards(changed)
+        upsertSharedCards(rows)
+        insertShareHistory(history)
+    }
+
     /** Forgets a person and saves the [cards] that no longer mention them. */
     @Transaction
     suspend fun removePerson(uid: String, cards: List<CardEntity>) {
         updateCards(cards)
+        deleteRelationsOf(uid)
+        deleteSharedCardsOf(uid)
+        deleteShareHistoryOf(uid)
         deletePersonRow(uid)
     }
 
@@ -198,6 +250,7 @@ interface TimelineDao {
         insertRanges(rows.ranges)
         rows.photos.forEach { upsertPhoto(it) }
         upsertPeople(rows.people)
+        upsertRelations(rows.relations)
         upsertEntries(rows.entries)
         upsertFilters(rows.filters)
     }
@@ -214,4 +267,5 @@ data class ImportRows(
     val people: List<PersonEntity> = emptyList(),
     val entries: List<JournalEntryEntity> = emptyList(),
     val filters: List<SavedFilterEntity> = emptyList(),
+    val relations: List<RelationEntity> = emptyList(),
 )

@@ -25,7 +25,12 @@ import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.IndiaTimeline
 import io.github.toaakash.timeline.timeline.JournalEntry
 import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.PersonRelation
+import io.github.toaakash.timeline.timeline.ProfileKind
+import io.github.toaakash.timeline.timeline.Relation
 import io.github.toaakash.timeline.timeline.SavedFilter
+import io.github.toaakash.timeline.timeline.ShareEvent
+import io.github.toaakash.timeline.timeline.SharedCard
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineBackground
 import io.github.toaakash.timeline.timeline.cardFrom
@@ -92,9 +97,17 @@ class TimelineViewModel(
         repository.journal,
         repository.people,
         repository.savedFilters,
-        combine(repository.deletedCards, repository.deletedEntries) { cards, entries -> cards to entries },
-    ) { cards, journal, people, filters, (deletedCards, deletedEntries) ->
-        Library(cards, journal, people, filters, deletedCards, deletedEntries)
+        combine(
+            repository.deletedCards,
+            repository.deletedEntries,
+            repository.relations,
+            repository.sharedCards,
+            repository.shareHistory,
+        ) { cards, entries, relations, shared, history ->
+            Library(deletedCards = cards, deletedEntries = entries, relations = relations, shared = shared, shareHistory = history)
+        },
+    ) { cards, journal, people, filters, rest ->
+        rest.copy(cards = cards, journal = journal, people = people, savedFilters = filters)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Library())
 
     val homes: StateFlow<List<Home>> = ofSelected { repository.homes(it) }
@@ -118,6 +131,7 @@ class TimelineViewModel(
                 selectedIdState.value = migratedSelection ?: IndiaTimeline.ID
             }
             builtInStore.save(repository.addBuiltIns(builtInStore.load()))
+            repository.assignProfileIds()
             adoptLegacyBackground()
             tidyUp()
         }
@@ -180,12 +194,14 @@ class TimelineViewModel(
         selectionStore.save(id)
     }
 
-    fun addTimeline(name: String, start: LocalDate) = viewModelScope.launch {
-        selectTimeline(repository.addTimeline(name, start))
+    fun addTimeline(name: String, start: LocalDate, kind: ProfileKind) = viewModelScope.launch {
+        selectTimeline(repository.addTimeline(name, start, kind))
     }
 
-    fun renameTimeline(id: String, name: String) = viewModelScope.launch {
-        repository.renameTimeline(id, name)
+    fun saveProfile(timeline: Timeline) = viewModelScope.launch { repository.saveProfile(timeline) }
+
+    fun setRelation(timelineId: String, personUid: String, relation: Relation?) = viewModelScope.launch {
+        repository.setRelation(timelineId, personUid, relation)
     }
 
     fun deleteTimeline(id: String) = viewModelScope.launch {
@@ -291,7 +307,7 @@ class TimelineViewModel(
 
 enum class ImportResult { Done, DoneWithoutPhotos, Failed }
 
-/** Cards of every timeline, the journal, people, saved filters and the trash. */
+/** Cards of every timeline, the journal, people, saved filters, the trash and what was shared. */
 data class Library(
     val cards: List<Card> = emptyList(),
     val journal: List<JournalEntry> = emptyList(),
@@ -299,4 +315,7 @@ data class Library(
     val savedFilters: List<SavedFilter> = emptyList(),
     val deletedCards: List<Card> = emptyList(),
     val deletedEntries: List<JournalEntry> = emptyList(),
+    val relations: List<PersonRelation> = emptyList(),
+    val shared: List<SharedCard> = emptyList(),
+    val shareHistory: List<ShareEvent> = emptyList(),
 )

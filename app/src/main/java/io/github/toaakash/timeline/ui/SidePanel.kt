@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,8 +78,10 @@ fun SidePanel(
                     }
                 }
                 AddTimelineRow(onClick = onAddTimeline)
+                ActionRow(R.drawable.ic_qr, stringResource(R.string.profile)) { onOpenScreen(Screen.Profile) }
                 ActionRow(R.drawable.ic_compare, stringResource(R.string.compare), onCompare)
                 ActionRow(R.drawable.ic_person, stringResource(R.string.people)) { onOpenScreen(Screen.People) }
+                ActionRow(R.drawable.ic_share, stringResource(R.string.sharing)) { onOpenScreen(Screen.Sharing) }
                 ActionRow(R.drawable.ic_review, stringResource(R.string.year_review)) { onOpenScreen(Screen.YearReview) }
                 ActionRow(R.drawable.ic_delete, stringResource(R.string.trash)) { onOpenScreen(Screen.Trash) }
             }
@@ -132,7 +135,8 @@ private fun TimelineRow(timeline: Timeline, selected: Boolean, onClick: () -> Un
             .padding(horizontal = 24.dp, vertical = 8.dp),
     ) {
         RadioButton(selected = selected, onClick = null)
-        Column(Modifier.padding(start = 16.dp)) {
+        Box(Modifier.padding(start = 12.dp)) { TimelineAvatar(timeline, 36.dp) }
+        Column(Modifier.padding(start = 12.dp)) {
             Text(text = timeline.name, style = MaterialTheme.typography.bodyLarge)
             Text(
                 text = timeline.start.formatted("dMMMyyyy"),

@@ -69,6 +69,9 @@ import io.github.toaakash.timeline.Library
 import io.github.toaakash.timeline.R
 import io.github.toaakash.timeline.data.OpenResult
 import io.github.toaakash.timeline.data.OpenedBundle
+import io.github.toaakash.timeline.data.OpenedShare
+import io.github.toaakash.timeline.data.ShareOpenResult
+import io.github.toaakash.timeline.data.ShareService
 import io.github.toaakash.timeline.lock.AppLockStore
 import io.github.toaakash.timeline.timeline.BackgroundPhoto
 import io.github.toaakash.timeline.timeline.BackgroundPlan
@@ -78,6 +81,7 @@ import io.github.toaakash.timeline.timeline.CardFilter
 import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.IndiaTimeline
 import io.github.toaakash.timeline.timeline.JournalEntry
+import io.github.toaakash.timeline.timeline.ProfileKind
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.TimelineScale
 import io.github.toaakash.timeline.timeline.WeatherLevels
@@ -86,6 +90,7 @@ import io.github.toaakash.timeline.timeline.ZoomView
 import io.github.toaakash.timeline.timeline.buildStories
 import io.github.toaakash.timeline.timeline.linkedCards
 import io.github.toaakash.timeline.timeline.rememberToday
+import io.github.toaakash.timeline.timeline.sharedStory
 import io.github.toaakash.timeline.timeline.storyWith
 import io.github.toaakash.timeline.timeline.weatherAt
 import io.github.toaakash.timeline.timeline.withReturns
@@ -97,6 +102,9 @@ import kotlinx.coroutines.launch
 /** How long each season shows in the multi-year view. */
 private const val SEASON_STEP_MILLIS = 4_000L
 
+/** In place of a person's uid: the cards go to everyone who is tagged on them. */
+private const val EVERYONE = ""
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -104,7 +112,7 @@ fun HomeScreen(
     selected: Timeline,
     cards: List<Card>,
     onSelectTimeline: (String) -> Unit,
-    onAddTimeline: (name: String, start: LocalDate) -> Unit,
+    onAddTimeline: (name: String, start: LocalDate, kind: ProfileKind) -> Unit,
     onAddCard: (Card) -> Unit,
     onUpdateCard: (Card) -> Unit,
     library: Library,
@@ -141,6 +149,10 @@ fun HomeScreen(
     var working by remember { mutableStateOf(false) }
     var screen by rememberSaveable { mutableStateOf<Screen?>(null) }
     var personId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Who cards are being picked for: a person by uid, or everyone tagged with an empty one.
+    var shareWith by rememberSaveable { mutableStateOf<String?>(null) }
+    var receiving by rememberSaveable { mutableStateOf(false) }
+    var reviewing by remember { mutableStateOf<OpenedShare?>(null) }
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(CardFilter()) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var compareId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -183,6 +195,8 @@ fun HomeScreen(
         if (card.timelineId != selected.id && card.timelineId != compared?.id) onSelectTimeline(card.timelineId)
         screen = null
         personId = null
+        shareWith = null
+        reviewing = null
         expandedCardId = null
         selectedTab = HomeTab.ZoomableTimeline
     }
@@ -199,7 +213,25 @@ fun HomeScreen(
         expandedCardId = card.id
     }
 
-    LaunchedEffect(request, library.cards, locked) {
+    fun toast(text: Int, length: Int = Toast.LENGTH_SHORT) = Toast.makeText(context, text, length).show()
+
+    fun showShare(result: ShareOpenResult) = when (result) {
+        is ShareOpenResult.Ready -> reviewing = result.share
+        ShareOpenResult.NotForYou -> toast(R.string.share_not_for_you, Toast.LENGTH_LONG)
+        ShareOpenResult.Invalid -> toast(R.string.share_invalid, Toast.LENGTH_LONG)
+    }
+
+    fun openShare(load: suspend (ShareService) -> ShareOpenResult) {
+        val shares = actions.shares ?: return
+        scope.launch {
+            working = true
+            showShare(try { load(shares) } finally { working = false })
+        }
+    }
+
+    fun openShareUri(uri: Uri) = openShare { shares -> shares.receive(uri)?.let { shares.open(it) } ?: ShareOpenResult.Invalid }
+
+    LaunchedEffect(request, library.cards, library.people, locked) {
         if (locked) return@LaunchedEffect
         when (request) {
             null -> Unit
@@ -212,6 +244,15 @@ fun HomeScreen(
                 openCard(it)
                 onRequestDone()
             }
+            is LaunchRequest.SharePerson -> library.people.firstOrNull { it.uid == request.uid }?.let {
+                shareWith = it.uid
+                onRequestDone()
+            }
+            is LaunchRequest.OpenShare -> {
+                val uri = request.uri
+                onRequestDone()
+                openShareUri(uri)
+            }
         }
     }
 
@@ -219,7 +260,7 @@ fun HomeScreen(
     val stories = remember(telling, cards, library.journal, library.people, today, storySeed) {
         if (telling) buildStories(cards, library.journal, library.people, today, Random(storySeed)) else emptyList()
     }
-    val storyCovered = listOf(expandedCard, screen, personId, entryId, addCardOn, editingCardId).any { it != null }
+    val storyCovered = listOf(expandedCard, screen, personId, shareWith, reviewing, entryId, addCardOn, editingCardId).any { it != null }
 
     // Rows of the timeline that was open before can linger for a moment after switching.
     val ownHomes = remember(homes, selected.id) { homes.filter { it.timelineId == selected.id } }
@@ -265,8 +306,6 @@ fun HomeScreen(
     // What a pending export covers, null for everything, and its password.
     var pendingExportIds by remember { mutableStateOf<List<String>?>(null) }
     var pendingPassword by remember { mutableStateOf<String?>(null) }
-
-    fun toast(text: Int, length: Int = Toast.LENGTH_SHORT) = Toast.makeText(context, text, length).show()
 
     fun export(uri: Uri?) {
         val password = pendingPassword?.toCharArray()
@@ -360,7 +399,7 @@ fun HomeScreen(
                 containerColor = if (onTimeline) Color.Transparent else MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 // What covers the tabs should be all that a screen reader finds.
-                modifier = if (listOf(expandedCard, screen, personId, entryId, storyId).any { it != null }) {
+                modifier = if (listOf(expandedCard, screen, personId, shareWith, reviewing, entryId, storyId).any { it != null }) {
                     Modifier.clearAndSetSemantics {}
                 } else {
                     Modifier
@@ -540,10 +579,43 @@ fun HomeScreen(
                 Screen.People -> PeopleScreen(
                     people = library.people,
                     cards = library.cards,
+                    me = selected,
+                    timelines = timelines,
                     onOpen = { personId = it.uid },
                     onSave = actions.onSavePerson,
                     onBack = { screen = null },
                 )
+                Screen.Profile -> ProfileScreen(
+                    timeline = selected,
+                    library = library,
+                    actions = actions,
+                    onOpenPerson = { personId = it.uid },
+                    onOpenTree = { screen = Screen.FamilyTree },
+                    onBack = { screen = null },
+                )
+                Screen.FamilyTree -> FamilyTreeScreen(
+                    timeline = selected,
+                    library = library,
+                    onOpenPerson = { personId = it.uid },
+                    onBack = { screen = Screen.Profile },
+                )
+                Screen.Sharing -> actions.shares?.let { shares ->
+                    SharingScreen(
+                        timeline = selected,
+                        library = library,
+                        shares = shares,
+                        // Looked at again after anything that could have changed it.
+                        waiting = remember(library.shareHistory, reviewing, receiving, working) { shares.waiting() },
+                        onSavePerson = actions.onSavePerson,
+                        onShareWith = { shareWith = it.uid },
+                        onShareGroup = { shareWith = EVERYONE },
+                        onReceiveNearby = if (actions.nearby != null) ({ receiving = true }) else null,
+                        onOpenUri = ::openShareUri,
+                        onOpenWaiting = { file -> openShare { it.open(file) } },
+                        onOpenPerson = { personId = it.uid },
+                        onBack = { screen = null },
+                    )
+                }
                 Screen.Trash -> TrashScreen(
                     cards = library.deletedCards,
                     entries = library.deletedEntries,
@@ -565,15 +637,24 @@ fun HomeScreen(
             library.people.firstOrNull { it.uid == personId }?.let { person ->
                 PersonScreen(
                     person = person,
-                    cards = library.cards,
+                    me = selected,
+                    library = library,
                     timelines = timelines,
                     onOpenCard = ::openCard,
                     onShowOnTimeline = {
-                        filter = CardFilter(people = setOf(person.uid))
-                        storyWith(person, library.cards).firstOrNull { it.timelineId == selected.id }
-                            ?.let(::showOnTimeline)
-                            ?: showOnTimeline(storyWith(person, library.cards).first())
+                        val tagged = storyWith(person, library.cards)
+                        // Their own timeline can hold moments that nobody is tagged on here.
+                        filter = if (tagged.isEmpty()) CardFilter() else CardFilter(people = setOf(person.uid))
+                        val story = tagged.ifEmpty { sharedStory(selected, person, library.cards, library.people, timelines) }
+                        (story.firstOrNull { it.timelineId == selected.id } ?: story.firstOrNull())?.let(::showOnTimeline)
                     },
+                    onOpenTimeline = {
+                        onSelectTimeline(it.id)
+                        personId = null
+                        screen = Screen.Profile
+                    },
+                    onShare = if (actions.shares != null) ({ shareWith = person.uid }) else null,
+                    onRelation = { actions.onRelation(selected.id, person.uid, it) },
                     onSave = actions.onSavePerson,
                     onDelete = {
                         personId = null
@@ -581,6 +662,34 @@ fun HomeScreen(
                     },
                     onBack = { personId = null },
                 )
+            }
+            actions.shares?.let { shares ->
+                shareWith?.let { uid ->
+                    val person = library.people.firstOrNull { it.uid == uid }
+                    if (person != null || uid == EVERYONE) {
+                        ShareScreen(
+                            person = person,
+                            open = selected,
+                            timelines = timelines,
+                            library = library,
+                            today = today,
+                            shares = shares,
+                            nearby = actions.nearby,
+                            locked = locked,
+                            onSavePerson = actions.onSavePerson,
+                            onBack = { shareWith = null },
+                        )
+                    }
+                }
+                reviewing?.let { share ->
+                    ReviewShareScreen(
+                        share = share,
+                        shares = shares,
+                        people = library.people,
+                        onSavePerson = actions.onSavePerson,
+                        onClose = { reviewing = null },
+                    )
+                }
             }
             entryId?.let { id ->
                 val entry = if (id == 0L) {
@@ -636,6 +745,12 @@ fun HomeScreen(
                             personId = it.uid
                         },
                         onShowOnTimeline = { showOnTimeline(card) },
+                        me = timelines.firstOrNull { it.id == card.timelineId },
+                        sender = library.people.firstOrNull { it.profileId != null && it.profileId == card.origin }?.name,
+                        onSide = { side ->
+                            val others = card.sides.filter { it.profileId != side.profileId }
+                            onUpdateCard(card.copy(sides = if (side.isEmpty) others else others + side))
+                        },
                         onFavourite = { onUpdateCard(card.copy(favourite = it)) },
                         onDelete = {
                             expandedCardId = null
@@ -688,8 +803,8 @@ fun HomeScreen(
         AddTimelineDialog(
             today = today,
             onDismiss = { showAddTimeline = false },
-            onConfirm = { name, start ->
-                onAddTimeline(name, start)
+            onConfirm = { name, start, kind ->
+                onAddTimeline(name, start, kind)
                 showAddTimeline = false
             },
         )
@@ -785,6 +900,21 @@ fun HomeScreen(
     }
 
     if (working && !locked) WorkingDialog()
+
+    if (receiving && !locked) {
+        actions.nearby?.let { nearby ->
+            NearbyDialog(
+                nearby = nearby,
+                me = selected,
+                share = null,
+                onReceived = {
+                    receiving = false
+                    showShare(it)
+                },
+                onDismiss = { receiving = false },
+            )
+        }
+    }
 }
 
 /** Picks the timeline to put next to the open one (F124). */
@@ -825,7 +955,7 @@ private fun CompareDialog(
 private fun LightPreview() {
     val india = IndiaTimeline.timeline()
     TimelineTheme(dark = false) {
-        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, Library(), LibraryActions(), ThemeMode.Light, {})
+        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _, _ -> }, {}, {}, Library(), LibraryActions(), ThemeMode.Light, {})
     }
 }
 
@@ -834,6 +964,6 @@ private fun LightPreview() {
 private fun DarkPreview() {
     val india = IndiaTimeline.timeline()
     TimelineTheme(dark = true) {
-        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _ -> }, {}, {}, Library(), LibraryActions(), ThemeMode.Dark, {})
+        HomeScreen(listOf(india), india, IndiaTimeline.cards(), {}, { _, _, _ -> }, {}, {}, Library(), LibraryActions(), ThemeMode.Dark, {})
     }
 }

@@ -15,10 +15,12 @@ Early build. The app has four tabs (Timeline, Journal, Search, Memories), a butt
 - **Search** looks through all timelines and the journal.
 - **Memories** opens with slides that play as stories, made from your own cards and journal: this day in earlier years, recaps of months and years, people, tags, favourites and more. Below them it lists this day in earlier years, what is happening, what comes next, and a few random cards.
 - **Year in review** puts a year on one page to save as a PDF or an image. Two timelines can be compared side by side. A home screen widget shows a memory for today.
+- **Profiles** say who or what each timeline is about, with an ID and a QR code to connect with someone. People can be related to the owner, and family shows as a tree.
+- **Sharing** sends the cards that someone is tagged on to a nearby phone, or as a file that only they can open. The receiver reviews everything before it is added, a card sent again updates the one that is there, and private cards never leave the phone.
 - **App lock** opens with a PIN, a fingerprint or a face. Deleted cards and entries stay in the trash for 30 days.
 - **The side panel** lists your timelines and lets you switch between them, add a new one (a name and a birth or start date), export the current timeline or all of them to a file, import a bundle back, and choose light mode, dark mode or the same as the phone.
 
-It ships with a built-in **India** timeline of cards from the freedom struggle to recent space missions, and with the careers of **Virat Kohli** and **MS Dhoni**. Your timelines and cards are stored in a **Room** database and survive restarts and updates; data from the app's earlier SharedPreferences storage is migrated across on first launch. You can **export** one timeline or all of them to a single zip with photos and voice notes, with a password if you like, and **import** one back after a preview, choosing to replace or keep both when a timeline already exists; the bundle format is documented in [docs/bundle-format.md](docs/bundle-format.md). The app can also back itself up daily or weekly into a folder you pick.
+It ships with a built-in **India** timeline of cards from the freedom struggle to recent space missions, the careers of **Virat Kohli** and **MS Dhoni**, and the **Indian men's cricket team**, whose cards are tagged and linked with each other. Your timelines and cards are stored in a **Room** database and survive restarts and updates; data from the app's earlier SharedPreferences storage is migrated across on first launch. You can **export** one timeline or all of them to a single zip with photos and voice notes, with a password if you like, and **import** one back after a preview, choosing to replace or keep both when a timeline already exists; the bundle format is documented in [docs/bundle-format.md](docs/bundle-format.md), and the format of locked share files in [docs/share-format.md](docs/share-format.md). The app can also back itself up daily or weekly into a folder you pick.
 
 ## Build and test
 
@@ -38,6 +40,7 @@ Open pull requests into `develop`, not `main`.
 
 ## Requirements by release
 
+- [1.0.4](docs/requirements/1.0.4.md): IDs, profiles, QR codes, locked sharing and the cricket team (built, not yet tried on a phone)
 - [1.0.3](docs/requirements/1.0.3.md): search, filters, journal, people, links, reminders, app lock and full backups (built, not yet tried on a phone)
 - [1.0.2](docs/requirements/1.0.2.md): photo backgrounds, homes and moving weather (built, not yet tried on a phone)
 
@@ -53,4 +56,4 @@ The [requirements](https://claude.ai/artifact/LGZqmFUuXiXRmsWgEzkybG) and [tech 
 | D7 | Build to Google Play's rules, so target Android 16 (API 36) | `targetSdk` in `app/build.gradle.kts` |
 | D8 | Kotlin, Jetpack Compose and Room | `gradle/libs.versions.toml`, `data/TimelineDatabase.kt` |
 
-The app is offline only, so it must not request the internet permission. It asks for notifications (reminders), the microphone (voice notes), biometrics (app lock) and starting after a reboot (to set reminders again).
+The app is offline only, so it must not request the internet permission. It asks for notifications (reminders), the microphone (voice notes), biometrics (app lock), starting after a reboot (to set reminders again), the camera (scanning QR codes) and nearby devices (sharing; location on Android 12 and older).

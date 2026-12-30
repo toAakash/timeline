@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -27,12 +29,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.toaakash.timeline.R
+import io.github.toaakash.timeline.timeline.ProfileKind
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
 /**
- * Asks for a new timeline's name and its birth or initiated date, then reports them back. The
+ * Asks for a new timeline's name, what it is about (F139) and its birth or initiated date, then reports them back. The
  * date defaults to [today] and is chosen with the Material date picker.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,9 +43,10 @@ import java.time.ZoneOffset
 fun AddTimelineDialog(
     today: LocalDate,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, start: LocalDate) -> Unit,
+    onConfirm: (name: String, start: LocalDate, kind: ProfileKind) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf(ProfileKind.Person) }
     var startEpochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val start = LocalDate.ofEpochDay(startEpochDay)
@@ -51,7 +55,7 @@ fun AddTimelineDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_timeline_title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -59,6 +63,9 @@ fun AddTimelineDialog(
                     label = { Text(stringResource(R.string.timeline_name)) },
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
                 )
+                Spacer(Modifier.height(16.dp))
+                SectionLabel(stringResource(R.string.kind))
+                KindChips(kind) { kind = it }
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.timeline_start_date),
@@ -78,7 +85,7 @@ fun AddTimelineDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(name.trim(), start) },
+                onClick = { onConfirm(name.trim(), start, kind) },
                 enabled = name.isNotBlank(),
             ) {
                 Text(stringResource(R.string.create))

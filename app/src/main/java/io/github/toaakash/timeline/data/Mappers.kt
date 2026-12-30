@@ -5,6 +5,7 @@ import io.github.toaakash.timeline.timeline.BackgroundRange
 import io.github.toaakash.timeline.timeline.Card
 import io.github.toaakash.timeline.timeline.CardColor
 import io.github.toaakash.timeline.timeline.CardFilter
+import io.github.toaakash.timeline.timeline.CardSide
 import io.github.toaakash.timeline.timeline.CardType
 import io.github.toaakash.timeline.timeline.DatePoint
 import io.github.toaakash.timeline.timeline.DatePrecision
@@ -12,17 +13,23 @@ import io.github.toaakash.timeline.timeline.Home
 import io.github.toaakash.timeline.timeline.JournalEntry
 import io.github.toaakash.timeline.timeline.Mood
 import io.github.toaakash.timeline.timeline.Person
+import io.github.toaakash.timeline.timeline.PersonRelation
 import io.github.toaakash.timeline.timeline.PhotoTint
+import io.github.toaakash.timeline.timeline.Relation
 import io.github.toaakash.timeline.timeline.Reminder
 import io.github.toaakash.timeline.timeline.SavedFilter
+import io.github.toaakash.timeline.timeline.ShareEvent
+import io.github.toaakash.timeline.timeline.SharedCard
 import io.github.toaakash.timeline.timeline.Timeline
 import io.github.toaakash.timeline.timeline.clampImportance
 import io.github.toaakash.timeline.timeline.encode
 import io.github.toaakash.timeline.timeline.parseBackground
 import io.github.toaakash.timeline.timeline.parseBackgroundMode
 import io.github.toaakash.timeline.timeline.parseCardWeather
+import io.github.toaakash.timeline.timeline.parseKind
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 private const val TAG_SEPARATOR = "\u001F"
@@ -35,6 +42,10 @@ internal fun TimelineEntity.toDomain(): Timeline =
         position = position,
         backgroundMode = parseBackgroundMode(backgroundMode),
         background = parseBackground(background),
+        kind = parseKind(kind),
+        profileId = profileId,
+        about = about,
+        photo = photo,
     )
 
 internal fun Timeline.toEntity(): TimelineEntity =
@@ -45,6 +56,10 @@ internal fun Timeline.toEntity(): TimelineEntity =
         position = position,
         backgroundMode = backgroundMode.name,
         background = background.encode(),
+        kind = kind.name,
+        profileId = profileId,
+        about = about,
+        photo = photo,
     )
 
 internal fun HomeEntity.toDomain(): Home =
@@ -106,6 +121,10 @@ internal fun CardEntity.toDomain(): Card = Card(
     voiceNotes = voiceNotes.toItems(),
     deletedAt = deletedAt,
     favourite = favourite,
+    isPrivate = isPrivate,
+    origin = origin,
+    place = place,
+    sides = parseSides(sides),
 )
 
 internal fun Card.toEntity(): CardEntity = CardEntity(
@@ -135,6 +154,10 @@ internal fun Card.toEntity(): CardEntity = CardEntity(
     voiceNotes = voiceNotes.toColumn(),
     deletedAt = deletedAt,
     favourite = favourite,
+    isPrivate = isPrivate,
+    origin = origin,
+    place = place,
+    sides = encodeSides(sides),
 )
 
 internal fun JournalEntryEntity.toDomain(): JournalEntry = JournalEntry(
@@ -165,9 +188,51 @@ internal fun JournalEntry.toEntity(): JournalEntryEntity = JournalEntryEntity(
     deletedAt = deletedAt,
 )
 
-internal fun PersonEntity.toDomain(): Person = Person(uid, name, emoji, note)
+internal fun PersonEntity.toDomain(): Person = Person(
+    uid = uid,
+    name = name,
+    emoji = emoji,
+    note = note,
+    profileId = profileId,
+    key = key,
+    keyVerified = keyVerified,
+    kind = parseKind(kind),
+    birthday = birthdayEpochDay?.let(LocalDate::ofEpochDay),
+    photo = photo,
+)
 
-internal fun Person.toEntity(): PersonEntity = PersonEntity(uid, name, emoji, note)
+internal fun Person.toEntity(): PersonEntity = PersonEntity(
+    uid = uid,
+    name = name,
+    emoji = emoji,
+    note = note,
+    profileId = profileId,
+    key = key,
+    keyVerified = keyVerified,
+    kind = kind.name,
+    birthdayEpochDay = birthday?.toEpochDay(),
+    photo = photo,
+)
+
+/** Null for a relation that only a newer version knows. */
+internal fun RelationEntity.toDomain(): PersonRelation? =
+    Relation.entries.firstOrNull { it.name == relation }?.let { PersonRelation(timelineId, personUid, it) }
+
+internal fun PersonRelation.toEntity(): RelationEntity = RelationEntity(timelineId, personUid, relation.name)
+
+internal fun SharedCardEntity.toDomain(): SharedCard =
+    SharedCard(personUid, cardUid, localHash, wireHash, omitted.split(',').filter { it.isNotEmpty() }.toSet())
+
+internal fun ShareHistoryEntity.toDomain(): ShareEvent = ShareEvent(personUid, sent, cards, at)
+
+private val sidesJson = Json { ignoreUnknownKeys = true }
+private val sidesSerializer = ListSerializer(CardSide.serializer())
+
+internal fun encodeSides(sides: List<CardSide>): String =
+    if (sides.isEmpty()) "" else sidesJson.encodeToString(sidesSerializer, sides)
+
+internal fun parseSides(text: String): List<CardSide> =
+    if (text.isEmpty()) emptyList() else runCatching { sidesJson.decodeFromString(sidesSerializer, text) }.getOrDefault(emptyList())
 
 private val filterJson = Json {
     ignoreUnknownKeys = true

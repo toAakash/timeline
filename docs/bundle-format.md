@@ -15,6 +15,8 @@ The JSON names the photos and voice notes it uses. A name may only have letters,
 
 Without a password, anyone holding a bundle can read everything in it (N7). See Password protection.
 
+Version 1.0.4 of the app adds optional fields to format version 3: profiles, relationships, private cards and sides. Older versions of the app ignore them. An export of a single timeline leaves out its private cards (F148). To send cards to one person there is another format, the [share file](share-format.md).
+
 ## Top level
 
 ```json
@@ -72,6 +74,10 @@ Without a password, anyone holding a bundle can read everything in it (N7). See 
 | `background` | string | Since version 2. The photo for the whole timeline, or for all other dates in `ByDates` mode. See Backgrounds. |
 | `backgroundRanges` | array | Since version 2. Photos for ranges of dates, with both end days included. Where ranges overlap, the later entry wins. A range that ends before it starts is skipped. |
 | `homes` | array | Since version 2. Where the user lived: an ISO 3166 two-letter `country` and the day it started. A home lasts until the next one starts. |
+| `kind` | string | Optional, `Person` when missing. What the timeline is about: `Person`, `Family`, `Company`, `Team`, `Pet`, `Place`, `Trip` or `Other`. Unknown values read back as `Person`. |
+| `profileId` | string | Optional. The timeline's ID, 16 hexadecimal characters (F140). A timeline that is on the phone already keeps the ID it has there. One without an ID gets a new one. |
+| `about`, `photo` | string or null | Optional. The text and the picture of the profile. The photo is a name under `images/`. |
+| `relations` | array | Optional. What people are to the owner: `person` is their `uid`, and `relation` is one of `Grandparent`, `Parent`, `Spouse`, `Sibling`, `Child`, `Grandchild`, `Friend`, `Colleague`, `Teammate`, `Member`, `Team`. Unknown ones are skipped. |
 
 ### Backgrounds
 
@@ -132,10 +138,14 @@ A background is `default`, `preset:<id>` for a picture that ships with the app, 
 | `images` | array of string | Since version 3. Names under `images/`. The first is the card's preview. |
 | `voiceNotes` | array of string | Since version 3. Names under `audio/`. |
 | `favourite` | boolean | Optional, `false` when missing. Whether the user marked the card as a favourite (F131). Added to version 3 later, so older readers of version 3 may ignore it. |
+| `isPrivate` | boolean | Optional, `false` when missing. A private card is never shared (F148). |
+| `origin` | string or null | Optional. The ID of the timeline that sent this card, or null for the user's own. |
+| `place` | string or null | Optional. The country it happened in, as an ISO 3166 two-letter code, if its sender included it. |
+| `sides` | array | Optional. What each person added to the card (F156): `profileId`, `name`, `note`, `images` and `updatedAt`. |
 
 ## Other objects, since version 3
 
-- **`BundlePerson`**: `uid`, `name`, and `emoji` and `note`, which can be null.
+- **`BundlePerson`**: `uid`, `name`, and `emoji` and `note`, which can be null. Optional are `profileId`, `key` (the public key that share files for them are locked with), `keyVerified` (ignored on import, because a file can't vouch for a key), `kind`, `birthdayEpochDay` and `photo`.
 - **`BundleJournalEntry`**: `uid`, `epochDay`, `text`, `mood` (`Great`, `Good`, `Okay`, `Low`, `Awful` or null), `prompt` (the question it answers, or null), `images`, `voiceNotes`, `createdAt` and `updatedAt`.
 - **`BundleFilter`**: `name`, and `filter`, a string that holds the filter as JSON. One that can't be read is skipped.
 - **`BundleBackgroundPhoto`**: `file` (a name under `images/`), `light`, `panel` and `accent`, the colours worked out from the photo.
@@ -148,7 +158,7 @@ All dates are plain calendar dates expressed as **epoch days** and do not carry 
 
 ## Round-trip guarantee
 
-Exporting and importing a bundle preserves every field above, the photos and the voice notes (F26). Photos and voice notes get new file names on import. The database ids of cards are **not** part of the format; the app assigns fresh ones. The trash is never exported.
+Exporting and importing a bundle preserves every field above, the photos and the voice notes (F26). Photos and voice notes get new file names on import. The database ids of cards are **not** part of the format; the app assigns fresh ones. The trash is never exported. Neither are the private keys for sharing, or what was shared with whom.
 
 ## Password protection
 

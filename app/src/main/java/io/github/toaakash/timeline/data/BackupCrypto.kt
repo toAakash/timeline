@@ -44,8 +44,12 @@ object BackupCrypto {
         val header = ByteBuffer.allocate(HEADER_BYTES)
             .put(MAGIC).put(VERSION.toByte()).putInt(iterations).put(salt).put(prefix).array()
         out.write(header)
-        return Sealer(out, keyFrom(password, salt, iterations), header, prefix)
+        return sealing(out, keyFrom(password, salt, iterations), header, prefix)
     }
+
+    /** Seals what is written to it with [key], after a [header] that the caller has written. Share files use it too. */
+    internal fun sealing(out: OutputStream, key: SecretKeySpec, header: ByteArray, prefix: ByteArray): OutputStream =
+        Sealer(out, key, header, prefix)
 
     /** Opens [input] into [out]. Throws [WrongPasswordException] if the password or the file is wrong. */
     fun decrypt(input: InputStream, password: CharArray, out: OutputStream) {
@@ -59,8 +63,12 @@ object BackupCrypto {
         if (iterations !in 1..MAX_ITERATIONS) throw IOException("Damaged backup")
         val salt = ByteArray(SALT_BYTES).also(fields::get)
         val prefix = ByteArray(PREFIX_BYTES).also(fields::get)
-        val key = keyFrom(password, salt, iterations)
+        unsealing(data, keyFrom(password, salt, iterations), header, prefix, out)
+    }
 
+    /** Opens the pieces that [sealing] wrote. Throws [WrongPasswordException] if the key or the file is wrong. */
+    internal fun unsealing(input: InputStream, key: SecretKeySpec, header: ByteArray, prefix: ByteArray, out: OutputStream) {
+        val data = DataInputStream(input)
         var number = 0
         var piece = data.readPiece()
         while (true) {

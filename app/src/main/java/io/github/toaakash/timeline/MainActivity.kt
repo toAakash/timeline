@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                         selected = current,
                         cards = cards,
                         onSelectTimeline = viewModel::selectTimeline,
-                        onAddTimeline = { name, start -> viewModel.addTimeline(name, start) },
+                        onAddTimeline = { name, start, kind -> viewModel.addTimeline(name, start, kind) },
                         onAddCard = { card -> viewModel.addCard(card) },
                         onUpdateCard = { card -> viewModel.updateCard(card) },
                         library = library,
@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun actionsOf(viewModel: TimelineViewModel) = LibraryActions(
+        shares = AppServices.get(applicationContext).shares,
+        nearby = AppServices.get(applicationContext).nearby,
         onTrashCard = { viewModel.trashCard(it) },
         onRestoreCard = { viewModel.restoreCard(it) },
         onDeleteCard = { viewModel.deleteCard(it) },
@@ -143,6 +145,8 @@ class MainActivity : ComponentActivity() {
         onRestoreEntry = { viewModel.restoreEntry(it) },
         onDeleteEntry = { viewModel.deleteEntry(it) },
         onEmptyTrash = { viewModel.emptyTrash() },
+        onSaveProfile = { viewModel.saveProfile(it) },
+        onRelation = { timelineId, person, relation -> viewModel.setRelation(timelineId, person, relation) },
         onSavePerson = { viewModel.savePerson(it) },
         onDeletePerson = { viewModel.deletePerson(it) },
         onSaveFilter = { viewModel.saveFilter(it) },
@@ -209,6 +213,8 @@ class MainActivity : ComponentActivity() {
         private const val ACTION_ADD = "io.github.toaakash.timeline.ADD_CARD"
         private const val ACTION_OPEN = "io.github.toaakash.timeline.OPEN_CARD"
         private const val EXTRA_CARD = "card"
+        private const val ACTION_PERSON = "io.github.toaakash.timeline.OPEN_PERSON"
+        private const val EXTRA_PERSON = "person"
 
         fun open(context: Context): Intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -221,9 +227,15 @@ class MainActivity : ComponentActivity() {
             // The address keeps the intents of two cards apart, because Android ignores extras there.
             open(context).setAction(ACTION_OPEN).setData("timeline:card/$id".toUri()).putExtra(EXTRA_CARD, id)
 
+        /** Opens the app on what can be shared with a person, for the reminder to share. */
+        fun openPerson(context: Context, uid: String): Intent =
+            open(context).setAction(ACTION_PERSON).setData("timeline:person/$uid".toUri()).putExtra(EXTRA_PERSON, uid)
+
         private fun requestIn(intent: Intent?): LaunchRequest? = when (intent?.action) {
             ACTION_ADD -> LaunchRequest.AddCard
             ACTION_OPEN -> LaunchRequest.OpenCard(intent.getLongExtra(EXTRA_CARD, 0L))
+            Intent.ACTION_VIEW -> intent.data?.let(LaunchRequest::OpenShare)
+            ACTION_PERSON -> intent.getStringExtra(EXTRA_PERSON)?.let(LaunchRequest::SharePerson)
             else -> null
         }
     }

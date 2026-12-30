@@ -58,6 +58,14 @@ data class Card(
     val deletedAt: Long? = null,
     // Marked by the user, which shows the card big on the timeline at every zoom (F131, F133).
     val favourite: Boolean = false,
+    // Never shared, whoever is tagged on it (F148).
+    val isPrivate: Boolean = false,
+    // The ID of whoever sent this card, or null for the user's own.
+    val origin: String? = null,
+    // The country it happened in, if its sender included that (F149).
+    val place: String? = null,
+    // What each person added to it (F156).
+    val sides: List<CardSide> = emptyList(),
     // Which yearly return this is: 0 for the card itself. Worked out for display and never stored.
     val occurrence: Int = 0,
 ) {

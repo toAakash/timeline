@@ -15,6 +15,9 @@ class FakeTimelineDao : TimelineDao {
     private val entries = MutableStateFlow(emptyList<JournalEntryEntity>())
     private val people = MutableStateFlow(emptyList<PersonEntity>())
     private val filters = MutableStateFlow(emptyList<SavedFilterEntity>())
+    private val relations = MutableStateFlow(emptyList<RelationEntity>())
+    private val shared = MutableStateFlow(emptyList<SharedCardEntity>())
+    private val history = MutableStateFlow(emptyList<ShareHistoryEntity>())
     private var lastId = 100L
 
     private fun idFor(id: Long) = if (id == 0L) ++lastId else id
@@ -31,6 +34,7 @@ class FakeTimelineDao : TimelineDao {
         cards.update { rows -> rows.filter { it.timelineId != id } }
         homes.update { rows -> rows.filter { it.timelineId != id } }
         ranges.update { rows -> rows.filter { it.timelineId != id } }
+        relations.update { rows -> rows.filter { it.timelineId != id } }
     }
 
     private fun cardsOf(rows: List<CardEntity>, id: String) = rows.filter { it.timelineId == id && it.deletedAt == null }.sortedBy { it.startEpochDay }
@@ -75,6 +79,27 @@ class FakeTimelineDao : TimelineDao {
         this.people.update { rows -> rows.filter { it.uid != person.uid } + person }
     }
     override suspend fun deletePersonRow(uid: String) = people.update { rows -> rows.filter { it.uid != uid } }
+
+    override fun observeRelations(): Flow<List<RelationEntity>> = relations
+    override suspend fun relationsOnce() = relations.value
+    override suspend fun upsertRelations(relations: List<RelationEntity>) = relations.forEach { row ->
+        this.relations.update { rows -> rows.filterNot { it.timelineId == row.timelineId && it.personUid == row.personUid } + row }
+    }
+    override suspend fun deleteRelation(timelineId: String, personUid: String) =
+        relations.update { rows -> rows.filterNot { it.timelineId == timelineId && it.personUid == personUid } }
+    override suspend fun deleteRelationsOf(personUid: String) = relations.update { rows -> rows.filter { it.personUid != personUid } }
+
+    override fun observeSharedCards(): Flow<List<SharedCardEntity>> = shared
+    override suspend fun sharedCardsOnce() = shared.value
+    override suspend fun upsertSharedCards(rows: List<SharedCardEntity>) = rows.forEach { row ->
+        shared.update { all -> all.filterNot { it.personUid == row.personUid && it.cardUid == row.cardUid } + row }
+    }
+    override suspend fun deleteSharedCardsOf(personUid: String) = shared.update { rows -> rows.filter { it.personUid != personUid } }
+
+    override fun observeShareHistory(): Flow<List<ShareHistoryEntity>> = history.map { rows -> rows.sortedByDescending { it.at } }
+    override suspend fun shareHistoryOnce() = history.value.sortedByDescending { it.at }
+    override suspend fun insertShareHistory(rows: List<ShareHistoryEntity>) = history.update { all -> all + rows.map { it.copy(id = idFor(it.id)) } }
+    override suspend fun deleteShareHistoryOf(personUid: String) = history.update { rows -> rows.filter { it.personUid != personUid } }
 
     override fun observeFilters(): Flow<List<SavedFilterEntity>> = filters
     override suspend fun filtersOnce() = filters.value
